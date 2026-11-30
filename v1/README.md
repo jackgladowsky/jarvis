@@ -2,6 +2,8 @@
 
 Working proposal. V1 is Jack’s general-use personal agent. Its first job is to be worth opening instead of another assistant: quick, verifiable answers when asked, and reliable follow-through without being managed. Email and web search are the first proving ground, not the architecture.
 
+For the current build order and Telegram acceptance tests, follow [the development plan](DEV-PLAN.md).
+
 ## Run the first offline SDK tests
 
 From `v1/` with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignore-scripts && pnpm test`. The pinned Pi SDK opens in-memory sessions with explicitly selected tools and no project resource discovery. No OAuth, service startup, or external model call is needed. This tests initial tool selection, not yet MCP invocation authorization or OS isolation.
@@ -19,7 +21,7 @@ From `v1/` with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignor
    pnpm chat
    ```
 
-4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. Context lasts for this process only. No tools, persistent history, complete traces, or background actions yet; this is not a deployed service.
+4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. Context lasts for this process only. The running v1 preview has no tools, persistent history, complete traces, or background actions yet.
 
 ## Two ways to be useful
 
