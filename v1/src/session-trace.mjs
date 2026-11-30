@@ -7,9 +7,9 @@ import { types } from 'node:util';
 const REDACTED = '[REDACTED]';
 const PRIVATE = '[OMITTED: provider-private reasoning]';
 const INLINE_BYTES = 32 * 1024;
-const INDEX_FIELDS = ['type', 'role', 'runId', 'parentRunId', 'toolCallId', 'attemptId', 'messageId',
+const LINK_FIELDS = ['runId', 'parentRunId', 'toolCallId', 'toolName', 'attemptId', 'messageId',
   'telegramMessageId', 'deliveredMessageId', 'triggerEventId'];
-const PRIVATE_METADATA = new Set([...INDEX_FIELDS, 'id', 'index', 'content_index', 'status', 'timestamp',
+const PRIVATE_METADATA = new Set(['type', 'role', ...LINK_FIELDS, 'id', 'index', 'content_index', 'status', 'timestamp',
   'summary', 'reasoningSummary', 'reasoning_summary', 'thinkingSummary', 'thinking_summary']);
 const own = (object, key) => Object.getOwnPropertyDescriptor(object, key)?.value;
 const normalize = name => name.toLowerCase().replace(/[-_. ]/g, '');
@@ -17,7 +17,7 @@ const normalize = name => name.toLowerCase().replace(/[-_. ]/g, '');
 function secretKey(key) {
   const name = normalize(key);
   return /(?:authorization|proxyauthenticate|cookie|apikey|apisecret|authkey|subscriptionkey|accesskey(?:id)?|privatekey|clientsecret|password|passwd|credentials?)$/.test(name) ||
-    /^(?:auth|secret|token|key)$|(?:access|refresh|auth|session|bot|api|id|csrf|xsrf|security|bearer)token$/.test(name) ||
+    /^(?:x?auth|secret|token|key)$|(?:access|refresh|auth|session|bot|api|id|csrf|xsrf|security|bearer)token$/.test(name) ||
     /(?:^|[-_.])(?:token|secret)$/i.test(key);
 }
 
@@ -176,10 +176,11 @@ function sanitize(value, ancestors = new WeakSet()) {
   }
 }
 
-function inferRole(type, event) {
-  if (/^(?:user|owner|human|telegram[._-]inbound)(?:$|[._-])/.test(type)) return 'user';
+function inferRole(tag, event) {
+  const type = tag.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
+  if (/^(?:user|owner|human|inbound|telegram[._-]inbound)(?:$|[._-])/.test(type)) return 'user';
   if (/^(?:tool|function)(?:$|[._-])/.test(type)) return 'tool';
-  if (/^(?:assistant|model|telegram[._-](?:delivery|format))(?:$|[._-])/.test(type)) return 'assistant';
+  if (/^(?:assistant|model|outbound|telegram[._-](?:delivery|format|reply))(?:$|[._-])/.test(type)) return 'assistant';
   const nested = event.message?.role;
   return typeof nested === 'string' && nested ? nested : 'system';
 }
@@ -312,6 +313,9 @@ export async function readTraceEvent(sessionDir, row) {
 /**
  * Synchronous factory; storage is lazy. One writer per session, with sequential
  * reopen supported. dir is trusted state storage. Flush waits for queued writes.
+ * Rows in <dir>/<sessionId>/events.jsonl have seq (1-based), time (UTC ISO 8601),
+ * eventId (sessionId:seq), sessionId, chatId, type, role, and scalar link fields.
+ * Remaining sanitized fields live in payload or payloadRef (see readTraceEvent).
  */
 export function createSessionTrace({ dir, sessionId, chatId }) {
   if (typeof dir !== 'string' || !dir || dir.includes('\0')) throw new TypeError('Trace directory is required');
@@ -378,11 +382,13 @@ export function createSessionTrace({ dir, sessionId, chatId }) {
         const payload = sanitize(event);
         if (typeof payload?.type !== 'string') throw new TypeError('Trace event requires an enumerable type');
         const index = { type: payload.type, role: typeof payload.role === 'string' && payload.role
-          ? payload.role : inferRole(payload.type.toLowerCase(), payload) };
-        for (const key of INDEX_FIELDS) {
+          ? payload.role : inferRole(payload.type, payload) };
+        delete payload.type;
+        delete payload.role;
+        for (const key of LINK_FIELDS) {
           if (typeof payload[key] !== 'string' && !Number.isFinite(payload[key])) continue;
-          if (key !== 'role' && key !== 'type') index[key] = payload[key];
-          if (key !== 'role' || typeof payload.role === 'string') delete payload[key];
+          index[key] = payload[key];
+          delete payload[key];
         }
         write = () => append(index, payload, calledAt);
       } catch (error) {
