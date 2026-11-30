@@ -2,6 +2,10 @@
 
 Working proposal. V1 is Jack’s general-use personal agent. Its first job is to be worth opening instead of another assistant: quick, verifiable answers when asked, and reliable follow-through without being managed. Email and web search are the first proving ground, not the architecture.
 
+## Run the first offline SDK tests
+
+From `v1/` with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignore-scripts && pnpm test`. The pinned Pi SDK opens in-memory sessions with explicitly selected tools and no project resource discovery. No OAuth, service startup, or external model call is needed. This tests initial tool selection, not yet MCP invocation authorization or OS isolation.
+
 ## Two ways to be useful
 
 - **On demand:** Answer an inbox or web question directly, check the source when the answer depends on current facts, and link the evidence. A simple search should not wait for inbox review or long-running work.

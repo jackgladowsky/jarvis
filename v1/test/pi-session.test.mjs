@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ModelRuntime } from '@earendil-works/pi-coding-agent';
+import { openRunSession } from '../src/pi-session.mjs';
+
+async function fixture(t) {
+  const cwd = await mkdtemp(join(tmpdir(), 'jarvis-pi-test-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await writeFile(join(cwd, 'AGENTS.md'), 'project-instruction-canary');
+  const modelRuntime = await ModelRuntime.create({
+    authPath: join(cwd, 'auth.json'), modelsPath: null, modelsStorePath: join(cwd, 'catalog.json'),
+    refreshOnCreate: false, allowModelNetwork: false,
+  });
+  const [model] = modelRuntime.getModels('openai'); // Static metadata only; no inference or login.
+  return { cwd, agentDir: cwd, modelRuntime, model };
+}
+
+test('empty run inherits neither coding tools nor project instructions', async t => {
+  const session = await openRunSession(await fixture(t));
+  try {
+    assert.deepEqual(session.getActiveToolNames(), []);
+    assert.doesNotMatch(session.systemPrompt, /project-instruction-canary/);
+  } finally { session.dispose(); }
+});
+
+test('only the supplied fixture tool is active; selector patterns are rejected', async t => {
+  const config = await fixture(t);
+  const tool = { name: 'jarvis_read_thread', label: 'Read thread', description: 'Read a synthetic thread.',
+    parameters: { type: 'object', properties: {} },
+    execute: async () => ({ content: [{ type: 'text', text: 'Fixture thread' }], details: {} }),
+  };
+  const session = await openRunSession({ ...config, tools: [tool] });
+  try { assert.deepEqual(session.getActiveToolNames(), [tool.name]); } finally { session.dispose(); }
+  await assert.rejects(openRunSession({ ...config, tools: [{ ...tool, name: '*' }] }), /exact JARVIS/);
+});
