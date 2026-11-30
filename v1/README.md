@@ -6,6 +6,21 @@ Working proposal. V1 is Jack’s general-use personal agent. Its first job is to
 
 From `v1/` with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignore-scripts && pnpm test`. The pinned Pi SDK opens in-memory sessions with explicitly selected tools and no project resource discovery. No OAuth, service startup, or external model call is needed. This tests initial tool selection, not yet MCP invocation authorization or OS isolation.
 
+## Try private Telegram chat (foreground preview)
+
+1. From `v1/`, install the pinned dependencies as above. Use a separate test bot from BotFather so you don't compete with a production poller. Never paste a token into chat or commit it.
+2. On the server, create the isolated Pi directory (`install -d -m 700 ~/.jarvis-v1/pi`), run `PI_CODING_AGENT_DIR="$HOME/.jarvis-v1/pi" pnpm exec pi`, and use `/login` → OpenAI (Sign in with ChatGPT). Note a supported model ID from `/model`, then exit Pi. Use the corresponding provider ID if you choose a different login.
+3. In Bash, set the preview configuration (the token prompt has no echo and won't put the token in shell history):
+
+   ```bash
+   read -rsp 'Test bot token: ' TELEGRAM_BOT_TOKEN; echo; export TELEGRAM_BOT_TOKEN
+   export JARVIS_OWNER_ID='YOUR_NUMERIC_TELEGRAM_USER_ID'
+   export JARVIS_PROVIDER='openai' JARVIS_MODEL='YOUR_EXACT_MODEL_ID'
+   pnpm chat
+   ```
+
+4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. Context lasts for this process only. No tools, persistent history, complete traces, or background actions yet; this is not a deployed service.
+
 ## Two ways to be useful
 
 - **On demand:** Answer an inbox or web question directly, check the source when the answer depends on current facts, and link the evidence. A simple search should not wait for inbox review or long-running work.
