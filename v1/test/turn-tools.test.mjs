@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { chmod, link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { currentOwnerTurn, withOwnerTurn } from '../src/owner-turn.mjs';
 import { attachOwnerChat } from '../src/telegram-chat.mjs';
@@ -41,19 +44,26 @@ test('guard denies a direct call without running the tool or tracing it as an ow
   assert.deepEqual(events, []);
 });
 
-test('guard waits for start tracing, passes Pi arguments through, and previews only text', async () => {
+test('guard records full arguments and Pi result fields without recording provider state', async () => {
   const events = [];
-  const params = { path: 'fixture.png', other: 'private-extra-field' };
+  const long = 'x'.repeat(8192) + '😀 end';
+  const params = { path: long, offset: 2, limit: 7, other: { items: [true, null, { text: long }] } };
   const signal = new AbortController().signal;
   const onUpdate = () => {};
-  const sdkContext = {};
-  const result = {
+  const sdkContext = { assistantMessage: 'provider-context-secret' };
+  const payload = {
     content: [
       { type: 'image', data: 'image-content-bytes', mimeType: 'image/png' },
-      { type: 'text', text: 'x'.repeat(1023) + '😀 omitted text' },
+      { type: 'text', text: long },
     ],
-    details: { truncation: { truncated: true, content: 'details-payload' } },
+    details: { truncation: { truncated: true, content: long }, extra: ['detail'] },
     structuredContent: { type: 'image', data: 'structured-image-bytes' },
+    truncation: { truncated: true, totalBytes: 12000 },
+  };
+  const result = {
+    ...payload,
+    content: [...payload.content, { type: 'thinking', thinking: 'provider-block-secret' }],
+    reasoning: 'provider-result-secret',
   };
   const definition = {
     name: 'read', parameters: {},
@@ -77,19 +87,22 @@ test('guard waits for start tracing, passes Pi arguments through, and previews o
     assert.equal(event.telegramMessageId, dm.message_id);
     assert.equal(event.toolCallId, 'call-1');
     assert.equal(event.toolName, 'read');
+    assert.equal(event.role, 'tool');
   }
-  assert.equal(start.path, params.path);
+  assert.deepEqual(start.arguments, params);
+  assert.notStrictEqual(start.arguments.other, params.other);
   assert.equal(outcome.type, 'tool.outcome');
   assert.equal(outcome.status, 'ok');
-  assert.equal(outcome.textPreview, 'x'.repeat(1023));
-  assert.equal(outcome.previewTruncated, true);
+  assert.deepEqual(outcome.result, payload);
+  assert.notStrictEqual(outcome.result.details, result.details);
   assert.equal(outcome.toolTruncated, true);
-  assert.doesNotMatch(JSON.stringify(events), /image-content-bytes|structured-image-bytes|details-payload|private-extra-field|omitted text/);
+  assert.equal(outcome.outputEvidence, undefined); // A truncated read is not a Bash spill.
+  assert.doesNotMatch(JSON.stringify(events), /provider-.*-secret|[Pp]review/);
 });
 
 test('guard traces thrown errors and Pi error results without changing either', async () => {
   const events = [];
-  const error = new Error('Command timed out');
+  const error = new Error('x'.repeat(8192) + '\nCommand timed out');
   const failure = { isError: true, structuredContent: { exit_code: 1 }, content: [{ type: 'text', text: 'Command exited with code 1' }] };
   const tool = guardTool({ name: 'bash', execute(id) { if (id === 'timeout') throw error; return failure; } },
     async event => { events.push(event); });
@@ -97,14 +110,134 @@ test('guard traces thrown errors and Pi error results without changing either', 
     await assert.rejects(tool.execute('timeout', { command: 'fixture' }), cause => cause === error);
     assert.strictEqual(await tool.execute('nonzero', { command: 'fixture' }), failure);
   });
-  assert.equal(events[0].command, 'fixture');
+  assert.deepEqual(events[0].arguments, { command: 'fixture' });
   assert.deepEqual(events.map(event => [event.type, event.toolCallId, event.status]), [
     ['tool.start', 'timeout', undefined], ['tool.outcome', 'timeout', 'error'],
     ['tool.start', 'nonzero', undefined], ['tool.outcome', 'nonzero', 'error'],
   ]);
   assert.equal(events[1].error, error.message);
-  assert.equal(events[3].textPreview, failure.content[0].text);
+  assert.equal(events[1].errorName, 'Error');
+  assert.equal(events[1].result, undefined);
+  assert.deepEqual(events[3].result, failure);
   assert.equal(events[3].exitCode, 1);
+});
+
+async function spillFixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'turn-tools-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const spillBasename = 'pi-bash-0123456789abcdef.log';
+const linuxOnly = { skip: process.platform !== 'linux' };
+
+async function traceResult(name, result, options, params = {}) {
+  const events = [];
+  const tool = guardTool({ name, execute() { return result; } }, event => { events.push(event); }, options);
+  assert.strictEqual(await withOwnerTurn(dm, ownerId, () => tool.execute('spill', params)), result);
+  assert.equal(events.length, 2);
+  return events[1];
+}
+
+test('guard archives the exact bytes of a private truncated Pi Bash spill', linuxOnly, async t => {
+  const artifactDir = await spillFixture(t);
+  const fullOutputPath = join(artifactDir, spillBasename);
+  const bytes = Buffer.concat([Buffer.from('begin\n' + '中😀\n'.repeat(2000)), Buffer.from([0, 0xff])]);
+  await writeFile(fullOutputPath, bytes, { mode: 0o600 });
+  const result = {
+    content: [{ type: 'text', text: 'visible tail' }],
+    structuredContent: { truncated: true, exit_code: 1 },
+    details: { truncation: { truncated: true, outputLines: 1 }, fullOutputPath },
+    isError: true,
+  };
+  const outcome = await traceResult('jarvis_bash', result, { artifactDir });
+  assert.deepEqual(outcome.result, result);
+  assert.equal(outcome.status, 'error');
+  assert.equal(outcome.toolTruncated, true);
+  assert.deepEqual(outcome.outputEvidence, {
+    status: 'captured', encoding: 'base64', byteLength: bytes.length, content: bytes.toString('base64'),
+  });
+});
+
+test('guard uses the private Pi temp directory at invocation time by default', linuxOnly, async t => {
+  const dir = await spillFixture(t);
+  const previous = process.env.TMPDIR;
+  try {
+    const events = [];
+    const { createBashToolDefinition } = await import('@earendil-works/pi-coding-agent');
+    const text = 'line with 😀\n'.repeat(5000);
+    const bash = createBashToolDefinition(dir, {
+      operations: { async exec(_command, _cwd, { onData }) { onData(Buffer.from(text)); return { exitCode: 0 }; } },
+    });
+    const tool = guardTool(bash, event => { events.push(event); });
+    process.env.TMPDIR = dir;
+    const result = await withOwnerTurn(dm, ownerId, () => tool.execute('pi', { command: 'synthetic' }));
+    assert.ok(result.details.truncation.truncated);
+    assert.equal(events[1].result.details.fullOutputPath, result.details.fullOutputPath);
+    assert.deepEqual(events[1].outputEvidence, { status: 'captured', encoding: 'utf8', byteLength: Buffer.byteLength(text), content: text });
+  } finally {
+    if (previous === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = previous;
+  }
+});
+
+test('guard only considers the trusted Bash result field, and only with actual truncation', linuxOnly, async t => {
+  const artifactDir = await spillFixture(t);
+  const fullOutputPath = join(artifactDir, spillBasename);
+  await writeFile(fullOutputPath, 'not tool evidence', { mode: 0o600 });
+  const truncated = { details: { truncation: { truncated: true }, fullOutputPath } };
+  const options = { artifactDir };
+  assert.equal((await traceResult('jarvis_read', truncated, options)).outputEvidence, undefined);
+  assert.equal((await traceResult('jarvis_bash', { details: { fullOutputPath } }, options)).outputEvidence, undefined);
+  const missingPath = await traceResult('bash', { structuredContent: { truncated: true, full_output_path: fullOutputPath } },
+    options, { path: fullOutputPath, fullOutputPath, artifactDir });
+  assert.equal(missingPath.toolTruncated, true);
+  assert.deepEqual(missingPath.outputEvidence, { status: 'unavailable', reason: 'missing_path' });
+});
+
+test('guard marks missing, out-of-scope, linked and non-private spills unavailable', linuxOnly, async t => {
+  const dir = await spillFixture(t);
+  const artifactDir = join(dir, 'private');
+  const outside = join(dir, spillBasename);
+  const file = join(artifactDir, spillBasename);
+  await mkdir(artifactDir, { mode: 0o700 });
+  await writeFile(outside, 'outside contents', { mode: 0o600 });
+  const trace = (fullOutputPath, directory = artifactDir) => traceResult('bash', {
+    details: { truncation: { truncated: true }, fullOutputPath },
+  }, { artifactDir: directory });
+  const expectUnavailable = async (path, directory, reason) => {
+    const { outputEvidence } = await trace(path, directory);
+    assert.equal(outputEvidence.status, 'unavailable', path);
+    if (reason) assert.equal(outputEvidence.reason, reason, path);
+    assert.equal(outputEvidence.content, undefined, path);
+  };
+  await expectUnavailable(file, undefined, 'missing_file');
+  await expectUnavailable(outside, undefined, 'invalid_path');
+  await expectUnavailable(`${artifactDir}/../${spillBasename}`, undefined, 'invalid_path');
+  const wrongName = join(artifactDir, `${spillBasename}\n`);
+  await writeFile(wrongName, 'not a Pi artifact', { mode: 0o600 });
+  await expectUnavailable(wrongName, undefined, 'invalid_path');
+  await symlink(outside, file);
+  await expectUnavailable(file);
+  await rm(file);
+  await link(outside, file);
+  await expectUnavailable(file, undefined, 'unsafe_file');
+  await rm(file);
+  await mkdir(file, { mode: 0o700 });
+  await expectUnavailable(file, undefined, 'unsafe_file');
+  await rm(file, { recursive: true });
+  await writeFile(file, 'non-private contents', { mode: 0o600 });
+  await chmod(file, 0o644);
+  await expectUnavailable(file, undefined, 'unsafe_file');
+  await chmod(file, 0o600);
+  const alias = join(dir, 'alias');
+  await symlink(artifactDir, alias);
+  await expectUnavailable(join(alias, spillBasename), alias);
+  const linkedAncestor = join(dir, 'linked-ancestor');
+  await symlink(dir, linkedAncestor);
+  await expectUnavailable(join(linkedAncestor, 'private', spillBasename), join(linkedAncestor, 'private'));
+  await chmod(artifactDir, 0o755);
+  await expectUnavailable(file, undefined, 'unsafe_directory');
 });
 
 test('guard rechecks authority after a detached call finishes recording its start', async () => {
@@ -124,17 +257,29 @@ test('guard rechecks authority after a detached call finishes recording its star
   assert.deepEqual(events.map(event => event.type), ['tool.start', 'tool.outcome']);
 });
 
-test('guard fails closed on missing tool intent but preserves execution on a failed outcome write', async () => {
-  let calls = 0;
-  const definition = { name: 'read', execute() { calls++; return { content: [] }; } };
+test('guard fails closed on missing intent and never retries after a failed outcome write', async () => {
+  const calls = [];
+  const toolError = new Error('Tool failed');
+  const definition = { name: 'read', execute(id) {
+    calls.push(id);
+    if (id === 'throws') throw toolError;
+    return { content: [] };
+  } };
   const traceError = new Error('Trace unavailable');
   const deny = guardTool(definition, async () => { throw traceError; });
-  const allow = guardTool(definition, async event => { if (event.type === 'tool.outcome') throw traceError; });
+  const outcomes = [];
+  const allow = guardTool(definition, async event => {
+    if (event.type !== 'tool.outcome') return;
+    outcomes.push(event.toolCallId);
+    throw traceError;
+  });
   await withOwnerTurn(dm, ownerId, async () => {
     await assert.rejects(deny.execute('denied', {}), cause => cause === traceError);
-    assert.equal(calls, 0);
+    assert.deepEqual(calls, []);
     assert.deepEqual(await allow.execute('allowed', {}), { content: [] });
-    assert.equal(calls, 1);
+    await assert.rejects(allow.execute('throws', {}), cause => cause === toolError);
+    assert.deepEqual(calls, ['allowed', 'throws']);
+    assert.deepEqual(outcomes, calls);
   });
 });
 
