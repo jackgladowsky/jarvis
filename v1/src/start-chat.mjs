@@ -2,11 +2,12 @@ import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Bot } from 'grammy';
-import { ModelRuntime } from '@earendil-works/pi-coding-agent';
+import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram-chat.mjs';
 import { selectNativeTools } from './native-tools.mjs';
-import { appendShellTrace } from './shell-trace.mjs';
+import { createSessionTrace } from './session-trace.mjs';
+import { instrumentModelRuntime, subscribeSessionTrace } from './model-trace.mjs';
 
 async function main() {
   const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -30,14 +31,25 @@ async function main() {
   if (!(await modelRuntime.listCredentials()).some(c => c.providerId === provider && c.type === 'oauth')) {
     console.error('No OAuth login for this provider in the configured Pi credential store. See v1/README.md.'); return 1;
   }
-  const record = event => appendShellTrace(join(dir, 'traces'), { at: new Date().toISOString(), ...event });
+  const sessionManager = SessionManager.inMemory(cwd);
+  const sessionId = sessionManager.getSessionId();
+  const trace = createSessionTrace({ dir: join(dir, 'traces', 'sessions'), sessionId, chatId: owner });
+  const record = async event => {
+    try { await trace.record(event); }
+    catch (error) { console.error(`Trace write failed: session ${sessionId}, event ${event.type}`); throw error; }
+  };
+  instrumentModelRuntime(modelRuntime, record);
   const tools = selectNativeTools({ mode: process.env.JARVIS_NATIVE_TOOLS, workspace: cwd, record });
   if (tools.length) {
     // Pi's 0600 long-output artifacts stay inside the readable workspace, not global /tmp.
     process.env.TMPDIR = cwd;
     console.log('Host Bash and file read selected for verified owner turns.');
   }
-  const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
+  const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, sessionManager, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
+  const unsubscribe = subscribeSessionTrace(session, record);
+  await record({ type: 'session.start', role: 'system', provider: session.model.provider, model: session.model.id,
+    thinkingLevel: session.thinkingLevel, activeTools: session.getActiveToolNames(), systemPrompt: session.systemPrompt });
+  console.log(`Session trace: ${sessionId}`);
   console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);
   const bot = new Bot(token);
   attachOwnerChat(bot, owner, session, { record });
@@ -47,7 +59,9 @@ async function main() {
   try {
     await bot.start({ allowed_updates: ['message'], onStart: () => console.log('JARVIS v1 is polling for owner DMs.') });
   } finally {
-    session.dispose(); await modelRuntime.settleCredentialWrites();
+    unsubscribe(); session.dispose(); await modelRuntime.settleCredentialWrites();
+    await record({ type: 'session.end', role: 'system' });
+    await trace.flush();
     process.off('SIGINT', stop); process.off('SIGTERM', stop);
   }
   return 0;

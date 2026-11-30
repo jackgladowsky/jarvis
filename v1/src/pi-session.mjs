@@ -4,7 +4,7 @@ import {
 
 // The coordinator supplies trusted SDK tool implementations, never model-supplied names.
 // Don't discover instructions, extensions, settings, or tools from a project checkout.
-export async function openRunSession({ cwd, agentDir, modelRuntime, model, thinkingLevel, tools = [] }) {
+export async function openRunSession({ cwd, agentDir, modelRuntime, model, thinkingLevel, tools = [], sessionManager = SessionManager.inMemory(cwd) }) {
   if (!cwd || !agentDir || !modelRuntime || !model) throw new Error('Explicit run configuration required');
   if (thinkingLevel !== undefined && !['off', 'minimal', 'low', 'medium', 'high', 'xhigh'].includes(thinkingLevel)) {
     throw new Error('Invalid JARVIS_THINKING_LEVEL');
@@ -27,7 +27,7 @@ export async function openRunSession({ cwd, agentDir, modelRuntime, model, think
   };
   const { session } = await createAgentSession({
     cwd, agentDir, modelRuntime, model, thinkingLevel, resourceLoader,
-    settingsManager: SettingsManager.inMemory(), sessionManager: SessionManager.inMemory(cwd),
+    settingsManager: SettingsManager.inMemory(), sessionManager,
     noTools: 'all', tools: names, customTools: tools,
   });
   return session;

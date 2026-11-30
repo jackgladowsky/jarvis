@@ -3,6 +3,7 @@ import { lstat, open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { currentOwnerTurn } from './owner-turn.mjs';
+import { currentModelAttempt } from './model-trace.mjs';
 
 const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const spillFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
@@ -83,7 +84,7 @@ export function guardTool(definition, record, { artifactDir } = {}) {
       const turn = currentOwnerTurn();
       if (!turn) throw new Error('Tool execution requires an active owner turn');
 
-      const ids = { ...turn, toolCallId, toolName: definition.name, role: 'tool' };
+      const ids = { ...turn, ...currentModelAttempt(toolCallId), toolCallId, toolName: definition.name, role: 'tool' };
       const isBash = ids.toolName === 'bash' || ids.toolName === 'jarvis_bash';
       // Require recorded intent before invoking a tool that may have side effects.
       await record({ type: 'tool.start', ...ids, arguments: structuredClone(params) });

@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
+import { createSessionTrace, readTraceEvent } from '../src/session-trace.mjs';
+import { instrumentModelRuntime, subscribeSessionTrace } from '../src/model-trace.mjs';
+import { openRunSession } from '../src/pi-session.mjs';
+import { attachOwnerChat } from '../src/telegram-chat.mjs';
+import { guardTool } from '../src/turn-tools.mjs';
+
+test('reconstruct an owner DM, two inference attempts, a long tool result and a delivery from disk', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'jarvis-trace-flow-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const sm = SessionManager.inMemory(dir), sessionId = sm.getSessionId(), chatId = 41;
+  const store = join(dir, '.jarvis-v1', 'traces', 'sessions');
+  const trace = createSessionTrace({ dir: store, sessionId, chatId });
+  const rt = await ModelRuntime.create({ authPath: join(dir,'auth.json'), modelsPath: null,
+    modelsStorePath: join(dir,'catalog.json'), refreshOnCreate: false, allowModelNetwork: false });
+  await rt.setRuntimeApiKey('openai', 'offline-fixture-only');
+  const model = rt.getModel('openai','gpt-6.2-sol');
+  const big = 'START-' + 'q'.repeat(40000) + '-FINAL-LINE';
+  let count = 0;
+  // Real Pi loop, deterministic provider: no network, OAuth or user data.
+  rt.streamSimple = (m, context, opts) => {
+    const first = ++count === 1;
+    const message = { role:'assistant', provider:m.provider, model:m.id, api:m.api, timestamp:Date.now(),
+      usage:{input:30,output:5,cacheRead:0,cacheWrite:0,totalTokens:35,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},
+      content:first ? [{type:'toolCall', id:'fixture-call', name:'jarvis_lookup', arguments:{query:'cpu'}}] : [{type:'text',text:'Measured.'}],
+      stopReason:first ? 'toolUse' : 'stop' };
+    return { async *[Symbol.asyncIterator]() {
+      await opts.onPayload?.({model:m.id,input:context.messages},m);
+      yield {type:'done', reason:message.stopReason, message};
+    }, result:async () => message };
+  };
+  instrumentModelRuntime(rt, trace.record);
+  const lookup = guardTool({name:'jarvis_lookup',label:'Lookup',description:'Synthetic tool.',
+    parameters:{type:'object',properties:{query:{type:'string'}},required:['query']},
+    execute:async()=>({content:[{type:'text',text:big}], details:{test:true}}),
+  },trace.record);
+  const session = await openRunSession({ cwd:dir,agentDir:dir,modelRuntime:rt,model,tools:[lookup],sessionManager:sm });
+  const unsubscribe = subscribeSessionTrace(session,trace.record);
+  t.after(() => { unsubscribe(); session.dispose(); });
+  let handler;
+  attachOwnerChat({ on: (_,fn) => handler=fn },chatId,session,{record:trace.record});
+  await handler({message:{message_id:7,chat:{id:chatId,type:'private'},from:{id:chatId,is_bot:false},text:'Inspect this.'},
+    replyWithChatAction: async()=>{}, reply:async text=>{assert.equal(text,'Measured.');return {message_id:8,text};}});
+  await handler({message:{message_id:9,chat:{id:chatId,type:'private'},from:{id:chatId,is_bot:false},text:'Check again.'},
+    replyWithChatAction:async()=>{}, reply:async()=>({message_id:10})});
+  await trace.flush();
+  const location=join(store,sessionId);
+  const rows=(await readFile(join(location,'events.jsonl'),'utf8')).trimEnd().split('\n').map(JSON.parse);
+  const events=await Promise.all(rows.map(r=>readTraceEvent(location,r)));
+  assert.ok(rows.every((r,i)=>r.sessionId===sessionId && r.chatId===chatId && r.role && (!i || r.seq>rows[i-1].seq)));
+  const inbound=events.find(e=>e.type==='telegram.inbound'); assert.equal(inbound.role,'user'); assert.equal(inbound.text,'Inspect this.');
+  const turn=events.filter(e=>e.runId===inbound.runId);
+  assert.equal(new Set(turn.map(e=>e.attemptId).filter(Boolean)).size,2);
+  const lookupEvents=turn.filter(e=>e.toolCallId==='fixture-call');
+  const attemptStart = turn.find(e=>e.type==='model.attempt.start');
+  assert.equal(lookupEvents.find(e=>e.type==='tool.start').attemptId, attemptStart.attemptId);
+  assert.ok(turn.some(e=>e.type==='model.attempt.payload' && e.attemptId===attemptStart.attemptId));
+  assert.ok(lookupEvents.some(e=>JSON.stringify(e).includes(big))); assert.ok(lookupEvents.some(e=>JSON.stringify(e).includes('cpu')));
+  const receipt = turn.find(e=>e.deliveredMessageId===8);
+  assert.ok(receipt.messageId && receipt.attemptId && receipt.attemptId !== attemptStart.attemptId);
+  const finalMessage = turn.find(e=>e.type==='pi.message_end' && e.messageId===receipt.messageId);
+  assert.equal(finalMessage.attemptId, receipt.attemptId);
+  assert.equal(finalMessage.message.content[0].text, 'Measured.');
+  assert.ok(turn.some(e=>JSON.stringify(e).includes('totalTokens')));
+  assert.ok(turn.some(e=>JSON.stringify(e).includes('You are JARVIS.')));
+  const second = events.find(e=>e.deliveredMessageId===10);
+  assert.notEqual(second.runId, inbound.runId);
+  const nextContext = events.find(e=>e.runId===second.runId && e.type==='model.attempt.start').context;
+  assert.ok(JSON.stringify(nextContext.messages).includes('Inspect this.'));
+  assert.ok(JSON.stringify(nextContext.messages).includes(big));
+  // A fresh process knows only the Telegram receipt. It must find the right run without exposing content.
+  const cli = fileURLToPath(new URL('../src/inspect-trace.mjs', import.meta.url));
+  const {stdout} = await promisify(execFile)(process.execPath,[cli,'--delivered',String(chatId),'8'],{env:{HOME:dir}});
+  assert.ok(!stdout.includes('Inspect this.'));
+  const timeline = stdout.trim().split('\n').map(JSON.parse);
+  assert.equal(timeline.length, turn.length);
+  assert.ok(timeline.every(e=>e.sessionId===sessionId && e.runId===inbound.runId));
+});

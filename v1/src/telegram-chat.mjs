@@ -1,6 +1,7 @@
 import { currentOwnerTurn, ownerText, withOwnerTurn } from './owner-turn.mjs';
 
 import { renderTelegram } from './telegram-format.mjs';
+import { traceMessageLink } from './model-trace.mjs';
 
 export { ownerText };
 
@@ -30,10 +31,10 @@ async function deliver(ctx, record, turn, text, kind) {
   const chunks = renderTelegram(text);
   for (const [chunkIndex, { text: chunk, entities }] of chunks.entries()) {
     const attempt = { ...turn, kind, chunkIndex, chunkCount: chunks.length };
-    await trace(record, { type: 'telegram.delivery.start', ...attempt, text: chunk, entityCount: entities.length });
     const options = { link_preview_options: { is_disabled: true }, ...(chunkIndex === 0 && {
       reply_parameters: { message_id: turn.telegramMessageId, allow_sending_without_reply: true },
     }) };
+    await trace(record, { type: 'telegram.delivery.start', role: 'assistant', ...attempt, text: chunk, options: { ...options, entities }, entityCount: entities.length });
     let receipt;
     try {
       try { receipt = await ctx.reply(chunk, { ...options, entities }); }
@@ -54,7 +55,7 @@ async function deliver(ctx, record, turn, text, kind) {
       ? { status: 'delivered', deliveredMessageId }
       : { status: 'uncertain', reason: 'missing_message_id' };
     // If this write fails, an unmatched start is not a reason to resend.
-    await trace(record, { type: 'telegram.delivery.outcome', ...attempt, ...outcome });
+    await trace(record, { type: 'telegram.delivery.outcome', role: 'transport', ...attempt, ...outcome, receipt });
   }
 }
 
@@ -71,7 +72,7 @@ export function attachOwnerChat(bot, ownerId, session, { record } = {}) {
     try {
       result = await withOwnerTurn(ctx.message, ownerId, async () => {
         turn = currentOwnerTurn();
-        await trace(record, { type: 'telegram.inbound', ...turn, chatId: ownerId, text: ctx.message.text });
+        await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, chatId: ownerId, updateId: ctx.update?.update_id, message: ctx.message, text: ctx.message.text });
         return answer(session, text);
       });
     } catch {
@@ -79,10 +80,11 @@ export function attachOwnerChat(bot, ownerId, session, { record } = {}) {
       result = 'I couldn’t complete that turn. Check the model login or try again.';
     }
     if (!turn) return;
-    // The turn has expired before tracing the answer or attempting Telegram delivery.
+    // The turn has expired. Only join a confirmed answer, never a fallback, to the last model message.
+    const links = { ...turn, ...(kind === 'answer' && traceMessageLink(session.messages.at(-1))) };
     await trace(record, kind === 'answer'
-      ? { type: 'model.answer', ...turn, status: 'ok', text: result }
-      : { type: 'model.answer', ...turn, status: 'error' });
-    await deliver(ctx, record, turn, result, kind);
+      ? { type: 'model.answer', role: 'assistant', ...links, status: 'ok', text: result }
+      : { type: 'model.answer', ...links, status: 'error' });
+    await deliver(ctx, record, links, result, kind);
   });
 }

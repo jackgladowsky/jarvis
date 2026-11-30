@@ -2,6 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { currentOwnerTurn } from './owner-turn.mjs';
 
 const turns = new WeakMap();
+// Application IDs for observable message objects, not provider IDs. Don't guess when Pi replaces an object.
+const messageLinks = new WeakMap();
+export const traceMessageLink = msg => messageLinks.get(msg);
+function linkMessage(msg, attemptId) {
+  const prior = traceMessageLink(msg);
+  const link = { messageId: prior?.messageId ?? randomUUID(), ...prior, ...(attemptId && { attemptId }) };
+  messageLinks.set(msg, link);
+  return link;
+}
 const instrumented = new WeakSet();
 const OMITTED = '[OMITTED]';
 
@@ -172,7 +181,7 @@ function tools(value) {
 }
 
 function message(value) {
-  const base = { ...fields(value, 'role timestamp'), content: content(value.content, value.api) };
+  const base = { ...traceMessageLink(value), ...fields(value, 'role timestamp'), content: content(value.content, value.api) };
   switch (value.role) {
     case 'assistant': return { ...base,
       ...fields(value, 'provider model api responseModel responseId thinkingLevel providerThinkingLevel stopReason rawStopReason endTurn durationMs'),
@@ -329,7 +338,7 @@ export function instrumentModelRuntime(modelRuntime, record) {
     function finish(timing, value, error, phase) {
       // Pi forwards the very same final message to message_end; link by identity
       // instead of guessing from timestamps, duplicate text, or the last request.
-      if (value && typeof value === 'object') state.results.set(value, attemptId);
+      if (value && typeof value === 'object') { state.results.set(value, attemptId); linkMessage(value, attemptId); }
       if (finished) return;
       finished = true;
       // Agent-core synthesizes a new assistant error object when stream setup
@@ -404,7 +413,7 @@ export function subscribeSessionTrace(session, record) {
               if (part.type === 'toolCall' && attemptId) state.tools.set(part.id, attemptId);
             }
           }
-          write(() => ({ message: message(msg) }), attemptId);
+          write(() => ({ ...linkMessage(msg, attemptId), ...fields(msg, 'toolCallId'), message: message(msg) }), attemptId);
           break;
         }
         case 'tool_execution_start':
