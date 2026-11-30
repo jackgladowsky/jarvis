@@ -22,7 +22,11 @@ From `v1/` with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignor
    pnpm chat
    ```
 
-4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. Context lasts for this process only. The preview is tool-free by default and has no persistent history or background actions. Set `JARVIS_NATIVE_TOOLS=host` to let verified owner DMs use Pi Bash and read on the actual server as the service user. This is not read-only or sandboxed: that account’s files and group privileges are accessible. Destructive-action confirmation is a model instruction, not an OS guarantee. Unset the flag for tool-free chat. Text files and private Pi output artifacts can be read under `~/.jarvis-v1/workspace/`; [session traces](TRACES.md) are in `~/.jarvis-v1/traces/sessions/`. Turn the flag off and restart to roll back; coordinate restarts because history is in memory.
+4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. Context lasts for this process only. The preview is tool-free by default and has no persistent history or background actions. Set `JARVIS_NATIVE_TOOLS=host` to let verified owner DMs use Pi Bash and read on the actual server as the service user. This is not read-only or sandboxed: that account’s files and group privileges are accessible. Destructive-action confirmation is a model instruction, not an OS guarantee. Unset the flag to disable the host tools. Text files and private Pi output artifacts can be read under `~/.jarvis-v1/workspace/`; [session traces](TRACES.md) are in `~/.jarvis-v1/traces/sessions/`. Turn the flag off and restart to roll back; coordinate restarts because history is in memory.
+
+### Public web search
+
+Set `EXA_API_KEY` in the service's private `~/.jarvis-v1/chat.env` (0600) and restart at an idle point. This opts JARVIS into one tool, `jarvis_web_search`, backed by `web_search_exa` on the hosted Exa MCP server. It uses Pi's MCP client inside the normal owner-turn guard; it does not load global Pi plugins or expose fetch, paid agent runs, or arbitrary endpoints. Only the query and result count are sent as search arguments. Results and errors are linked to the turn in the private trace. Unset the key and restart to disable search. To test in Telegram: “Search the web for the official Node.js file system docs and link the source.”
 
 ## Two ways to be useful
 

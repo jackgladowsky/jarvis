@@ -6,6 +6,7 @@ import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram-chat.mjs';
 import { selectNativeTools } from './native-tools.mjs';
+import { createWebSearchTool } from './web-search.mjs';
 import { createSessionTrace } from './session-trace.mjs';
 import { instrumentModelRuntime, subscribeSessionTrace } from './model-trace.mjs';
 
@@ -45,6 +46,8 @@ async function main() {
     process.env.TMPDIR = cwd;
     console.log('Host Bash and file read selected for verified owner turns.');
   }
+  const search = createWebSearchTool({ apiKey: process.env.EXA_API_KEY, record });
+  if (search) tools.push(search);
   const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, sessionManager, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
   const unsubscribe = subscribeSessionTrace(session, record);
   await record({ type: 'session.start', role: 'system', provider: session.model.provider, model: session.model.id,
