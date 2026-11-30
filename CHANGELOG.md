@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.2
+
+- docs: add plan for persistent memory and integrations that just work (shared memory + rolling brief, spawn briefing, auto-retrieval, two-way handoff, first-party connector pattern)
+
 ## 0.12.1
 
 - refactor: separate background worker launcher control and project planes
