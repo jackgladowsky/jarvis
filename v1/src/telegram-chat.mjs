@@ -1,5 +1,7 @@
 import { currentOwnerTurn, ownerText, withOwnerTurn } from './owner-turn.mjs';
 
+import { renderTelegram } from './telegram-format.mjs';
+
 export { ownerText };
 
 export async function answer(session, text) {
@@ -15,14 +17,8 @@ export async function answer(session, text) {
   return result;
 }
 
-// Telegram plain text: no markup parsing and no splitting a surrogate pair.
-export function* replyChunks(text) {
-  let chunk = '';
-  for (const char of text) {
-    if (chunk.length + char.length > 4096) { yield chunk; chunk = ''; }
-    chunk += char;
-  }
-  if (chunk) yield chunk;
+function entityRejection(error) {
+  return error?.error_code === 400 && /(?:parse entities|message entit(?:y|ies)|entity (?:offset|length|bounds))/i.test(error.description ?? '');
 }
 
 async function trace(record, event) {
@@ -31,13 +27,22 @@ async function trace(record, event) {
 }
 
 async function deliver(ctx, record, turn, text, kind) {
-  const chunks = [...replyChunks(text)];
-  for (const [chunkIndex, chunk] of chunks.entries()) {
+  const chunks = renderTelegram(text);
+  for (const [chunkIndex, { text: chunk, entities }] of chunks.entries()) {
     const attempt = { ...turn, kind, chunkIndex, chunkCount: chunks.length };
-    await trace(record, { type: 'telegram.delivery.start', ...attempt, text: chunk });
+    await trace(record, { type: 'telegram.delivery.start', ...attempt, text: chunk, entityCount: entities.length });
+    const options = { link_preview_options: { is_disabled: true }, ...(chunkIndex === 0 && {
+      reply_parameters: { message_id: turn.telegramMessageId, allow_sending_without_reply: true },
+    }) };
     let receipt;
     try {
-      receipt = await ctx.reply(chunk);
+      try { receipt = await ctx.reply(chunk, { ...options, entities }); }
+      catch (error) {
+        if (!entities.length || !entityRejection(error)) throw error;
+        // Definite formatting rejection, not a timeout: the first send cannot have been delivered.
+        await trace(record, { type: 'telegram.format.fallback', ...attempt });
+        receipt = await ctx.reply(chunk, options);
+      }
     } catch (error) {
       // A failed request may have reached Telegram. Don't log SDK errors (which may
       // contain request data), retry the chunk, or send a model-error fallback.

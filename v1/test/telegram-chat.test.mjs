@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Bot } from 'grammy';
-import { attachOwnerChat, answer, replyChunks } from '../src/telegram-chat.mjs';
+import { attachOwnerChat, answer } from '../src/telegram-chat.mjs';
+import { renderTelegram } from '../src/telegram-format.mjs';
 
 const dm = { message_id: 1, date: 0, chat: { type: 'private', id: 41 }, from: { id: 41, is_bot: false }, text: 'hello' };
 function harness(session) {
@@ -40,7 +41,7 @@ test('a failed turn cannot resend a previous answer', async () => {
 
 test('long replies preserve Unicode and fit Telegram plain text messages', () => {
   const text = 'a'.repeat(4095) + '🚀'.repeat(3000);
-  const parts = [...replyChunks(text)];
+  const parts = renderTelegram(text).map(chunk => chunk.text);
   assert.ok(parts.every(s => s.length <= 4096 && s.isWellFormed()));
   assert.equal(parts.join(''), text);
 });
