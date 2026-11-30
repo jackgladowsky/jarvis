@@ -1,14 +1,15 @@
-import { makeDiagnosticBash, probeSandbox } from './diagnostic-bash.mjs';
+import { createBashToolDefinition, createReadToolDefinition } from '@earendil-works/pi-coding-agent';
 import { guardTool } from './turn-tools.mjs';
-import { makeWorkspaceRead } from './workspace-read.mjs';
 
-export async function selectNativeTools({ enabled, workspace, record, probe = probeSandbox, warn = console.warn }) {
-  if (!enabled) return [];
-  try {
-    await probe();
-    return [makeDiagnosticBash(), makeWorkspaceRead(workspace)].map(tool => guardTool(tool, record));
-  } catch {
-    warn('Native tool preflight failed; continuing with tool-free chat.');
-    return [];
-  }
+export function selectNativeTools({ mode, workspace, record }) {
+  if (mode !== 'host' || process.getuid?.() === 0) return [];
+  const bash = createBashToolDefinition(workspace, {
+    shellPath: '/bin/bash', exposeSessionEnvironment: false,
+    // Don't pass bot tokens into child environments. This is not a filesystem sandbox.
+    spawnHook: ({ command, cwd }) => ({ command, cwd, env: Object.fromEntries(
+      ['HOME', 'PATH', 'USER', 'LANG', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']
+        .filter(key => process.env[key]).map(key => [key, process.env[key]]),
+    ) }),
+  });
+  return [bash, createReadToolDefinition(workspace)].map(tool => guardTool({ ...tool, name: `jarvis_${tool.name}` }, record));
 }

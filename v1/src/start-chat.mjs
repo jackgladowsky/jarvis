@@ -31,11 +31,11 @@ async function main() {
     console.error('No OAuth login for this provider in the configured Pi credential store. See v1/README.md.'); return 1;
   }
   const record = event => appendShellTrace(join(dir, 'traces'), { at: new Date().toISOString(), ...event });
-  const tools = await selectNativeTools({ enabled: process.env.JARVIS_NATIVE_TOOLS === '1', workspace: cwd, record });
+  const tools = selectNativeTools({ mode: process.env.JARVIS_NATIVE_TOOLS, workspace: cwd, record });
   if (tools.length) {
     // Pi's 0600 long-output artifacts stay inside the readable workspace, not global /tmp.
     process.env.TMPDIR = cwd;
-    console.log('Native diagnostic Bash and workspace read selected for owner turns.');
+    console.log('Host Bash and file read selected for verified owner turns.');
   }
   const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
   console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);

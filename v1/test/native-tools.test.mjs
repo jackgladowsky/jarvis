@@ -1,21 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { selectNativeTools } from '../src/native-tools.mjs';
+import { withOwnerTurn } from '../src/owner-turn.mjs';
 
-test('disabled or unavailable diagnostics leave a tool-free session, never Jack’s shell', async () => {
-  const warn = () => {}; const missing = '/nonexistent/jarvis-test-workspace';
-  assert.deepEqual(await selectNativeTools({ enabled: false, probe: assert.fail }), []);
-  assert.deepEqual(await selectNativeTools({ enabled: true, warn, probe: async () => { throw Error('offline'); } }), []);
-  assert.deepEqual(await selectNativeTools({ enabled: true, workspace: missing, warn, probe: async () => {} }), []);
+test('only an explicit host setting opts into current-user tools', () => {
+  for (const mode of [undefined, '1', '', 'typo']) assert.deepEqual(selectNativeTools({ mode }), []);
 });
 
-test('only wrapped Pi tools are selectable; direct calls outside an owner DM fail', async t => {
-  const workspace = await mkdtemp(join(tmpdir(), 'jarvis-tools-test-'));
-  t.after(() => rm(workspace, { recursive: true, force: true }));
-  const tools = await selectNativeTools({ enabled: true, workspace, record: async () => {}, probe: async () => {} });
-  assert.deepEqual(tools.map(t => t.name), ['jarvis_bash','jarvis_read']);
-  for (const tool of tools) await assert.rejects(tool.execute('not-an-owner-turn', {}), /owner turn/i);
+test('an owner DM can inspect the same host PID as the coordinator, but a direct call cannot', { skip: process.getuid?.() === 0 }, async () => {
+  const [bash, read] = selectNativeTools({ mode: 'host', workspace: tmpdir(), record: async () => {} });
+  for (const tool of [bash, read]) await assert.rejects(tool.execute('outside', {}), /owner turn/i);
+  const message = { message_id: 1, chat: { id: 7, type: 'private' }, from: { id: 7, is_bot: false }, text: 'inspect' };
+  await withOwnerTurn(message, 7, async () => {
+    const result = await bash.execute('inside', { command: `test -r /proc/${process.pid}/status && id -u`, timeout: 3 });
+    assert.equal(result.structuredContent.exit_code, 0);
+    assert.equal(result.structuredContent.output.trim(), String(process.getuid()));
+    const status = await read.execute('read', { path: '/etc/os-release' });
+    assert.match(status.content[0].text, /NAME=/);
+  });
 });
