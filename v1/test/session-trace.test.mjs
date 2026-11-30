@@ -118,6 +118,8 @@ test('scrubs credentials and private provider reasoning before either storage fo
       'Authorization: Digest seed_digest\r\n seed_folded\r\nAccept: text/plain',
       '-----BEGIN PRIVATE KEY-----\nseed_pem\n-----END PRIVATE KEY-----',
     ],
+    reply_to_message: { reply_markup: { inline_keyboard: [[{ text: 'Allow once', callback_data: 'seed_nonce' }]] } },
+    requestState: { requestBinding: 'seed_binding', elicitationId: 'seed_challenge' },
     usage: { reasoningTokens: 12 },
     content: [
       { type: 'thinking', thinking: 'seed_thought', thinkingSignature: 'seed_sig' },

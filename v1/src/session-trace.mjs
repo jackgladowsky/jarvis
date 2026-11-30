@@ -16,7 +16,8 @@ const normalize = name => name.toLowerCase().replace(/[-_. ]/g, '');
 
 function secretKey(key) {
   const name = normalize(key);
-  return /(?:authorization|proxyauthenticate|cookie|apikey|apisecret|authkey|subscriptionkey|accesskey(?:id)?|privatekey|clientsecret|password|passwd|credentials?)$/.test(name) ||
+  return /^(?:callbackdata|requeststate|requestbinding|elicitationid)$/.test(name) ||
+    /(?:authorization|proxyauthenticate|cookie|apikey|apisecret|authkey|subscriptionkey|accesskey(?:id)?|privatekey|clientsecret|password|passwd|credentials?)$/.test(name) ||
     /^(?:x?auth|secret|token|key)$|(?:access|refresh|auth|session|bot|api|id|csrf|xsrf|security|bearer)token$/.test(name) ||
     /(?:^|[-_.])(?:token|secret)$/i.test(key);
 }
