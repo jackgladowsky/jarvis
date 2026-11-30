@@ -9,7 +9,7 @@ From `v1/` with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignor
 ## Try private Telegram chat (foreground preview)
 
 1. From `v1/`, install the pinned dependencies as above. Use a separate test bot from BotFather so you don't compete with a production poller. Never paste a token into chat or commit it.
-2. On the server, create the isolated Pi directory (`install -d -m 700 ~/.jarvis-v1/pi`), run `PI_CODING_AGENT_DIR="$HOME/.jarvis-v1/pi" pnpm exec pi`, and use `/login` → OpenAI (Sign in with ChatGPT). Note a supported model ID from `/model`, then exit Pi. Use the corresponding provider ID if you choose a different login.
+2. On the server, create the isolated Pi directory (`install -d -m 700 ~/.jarvis-v1/pi`), run `PI_CODING_AGENT_DIR="$HOME/.jarvis-v1/pi" pnpm exec pi`, and use `/login` → OpenAI (Sign in with ChatGPT). Note a supported model ID from `/model`, then exit Pi. Use the corresponding provider ID if you choose a different login. Alternatively, set `JARVIS_PI_AUTH_PATH` to an existing trusted Pi `auth.json` to reuse its OAuth login without copying refresh tokens.
 3. In Bash, set the preview configuration (the token prompt has no echo and won't put the token in shell history):
 
    ```bash

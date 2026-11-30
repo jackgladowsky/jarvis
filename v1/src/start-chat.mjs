@@ -21,12 +21,12 @@ async function main() {
   const cwd = join(dir, 'workspace');
   await mkdir(agentDir, { recursive: true, mode: 0o700 });
   await mkdir(cwd, { recursive: true, mode: 0o700 });
-  const modelRuntime = await ModelRuntime.create({ authPath: join(agentDir, 'auth.json'), modelsPath: null,
+  const modelRuntime = await ModelRuntime.create({ authPath: process.env.JARVIS_PI_AUTH_PATH || join(agentDir, 'auth.json'), modelsPath: null,
     modelsStorePath: join(agentDir, 'catalog.json'), refreshOnCreate: false, allowModelNetwork: false });
   const model = modelRuntime.getModel(provider, modelId);
   if (!model) { console.error('Unknown model. Check the exact provider and model ID with Pi.'); return 1; }
   if (!(await modelRuntime.listCredentials()).some(c => c.providerId === provider && c.type === 'oauth')) {
-    console.error('No OAuth login for this provider in the v1 Pi directory. See v1/README.md.'); return 1;
+    console.error('No OAuth login for this provider in the configured Pi credential store. See v1/README.md.'); return 1;
   }
   const session = await openRunSession({ cwd, agentDir, modelRuntime, model });
   const bot = new Bot(token);
