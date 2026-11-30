@@ -59,12 +59,9 @@ async function deliver(ctx, record, turn, text, kind) {
   }
 }
 
-export function attachOwnerChat(bot, ownerId, session, { record } = {}) {
+export function attachOwnerChat(bot, ownerId, session, { record, lane } = {}) {
   if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Expected a single positive Telegram owner ID');
-  // grammY bot.start() consumes updates serially; one Pi conversation for this owner.
-  bot.on('message:text', async ctx => {
-    const text = ownerText(ctx.message, ownerId);
-    if (!text) return;
+  async function handle(ctx, text) {
     await ctx.replyWithChatAction('typing').catch(() => {});
     let turn;
     let result;
@@ -86,5 +83,16 @@ export function attachOwnerChat(bot, ownerId, session, { record } = {}) {
       ? { type: 'model.answer', role: 'assistant', ...links, status: 'ok', text: result }
       : { type: 'model.answer', ...links, status: 'error' });
     await deliver(ctx, record, links, result, kind);
+  }
+  bot.on('message:text', async ctx => {
+    const text = ownerText(ctx.message, ownerId);
+    if (!text) return;
+    if (!lane) return handle(ctx, text);
+    return lane.run(() => handle(ctx, text), () => withOwnerTurn(ctx.message, ownerId, async () => {
+      const turn = currentOwnerTurn();
+      await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, updateId: ctx.update?.update_id,
+        message: ctx.message, text: ctx.message.text, status: 'busy' });
+      await deliver(ctx, record, turn, 'Your earlier request is still open. If there’s a Gmail prompt, use its buttons. Please resend this message after the reply.', 'busy');
+    }));
   });
 }
