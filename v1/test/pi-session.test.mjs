@@ -26,6 +26,15 @@ test('empty run inherits neither coding tools nor project instructions', async t
   } finally { session.dispose(); }
 });
 
+test('the requested Codex model and high reasoning reach the Pi session', async t => {
+  const config = await fixture(t);
+  const model = config.modelRuntime.getModel('openai-codex', 'gpt-6.2-sol');
+  const session = await openRunSession({ ...config, model, thinkingLevel: 'high' });
+  try { assert.equal(session.model.id, 'gpt-6.2-sol'); assert.equal(session.thinkingLevel, 'high'); }
+  finally { session.dispose(); }
+  await assert.rejects(openRunSession({ ...config, thinkingLevel: 'typo' }), /Invalid JARVIS_THINKING_LEVEL/);
+});
+
 test('only the supplied fixture tool is active; selector patterns are rejected', async t => {
   const config = await fixture(t);
   const tool = { name: 'jarvis_read_thread', label: 'Read thread', description: 'Read a synthetic thread.',

@@ -37,7 +37,8 @@ async function main() {
     process.env.TMPDIR = cwd;
     console.log('Native diagnostic Bash and workspace read selected for owner turns.');
   }
-  const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools });
+  const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
+  console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);
   const bot = new Bot(token);
   attachOwnerChat(bot, owner, session, { record });
   bot.catch(() => console.error('Telegram update failed; message and credentials omitted.'));

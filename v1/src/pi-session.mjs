@@ -4,8 +4,11 @@ import {
 
 // The coordinator supplies trusted SDK tool implementations, never model-supplied names.
 // Don't discover instructions, extensions, settings, or tools from a project checkout.
-export async function openRunSession({ cwd, agentDir, modelRuntime, model, tools = [] }) {
+export async function openRunSession({ cwd, agentDir, modelRuntime, model, thinkingLevel, tools = [] }) {
   if (!cwd || !agentDir || !modelRuntime || !model) throw new Error('Explicit run configuration required');
+  if (thinkingLevel !== undefined && !['off', 'minimal', 'low', 'medium', 'high', 'xhigh'].includes(thinkingLevel)) {
+    throw new Error('Invalid JARVIS_THINKING_LEVEL');
+  }
   // Keep Pi tool selectors (wildcards and +/- modifiers) out of this exact allowlist.
   const names = tools.map(tool => tool.name);
   if (names.some(name => !/^jarvis_[a-z0-9_]+$/.test(name)) || new Set(names).size !== names.length) {
@@ -23,7 +26,7 @@ export async function openRunSession({ cwd, agentDir, modelRuntime, model, tools
     extendResources() {}, async reload() {},
   };
   const { session } = await createAgentSession({
-    cwd, agentDir, modelRuntime, model, resourceLoader,
+    cwd, agentDir, modelRuntime, model, thinkingLevel, resourceLoader,
     settingsManager: SettingsManager.inMemory(), sessionManager: SessionManager.inMemory(cwd),
     noTools: 'all', tools: names, customTools: tools,
   });

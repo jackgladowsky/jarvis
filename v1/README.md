@@ -18,6 +18,7 @@ From `v1/` with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignor
    read -rsp 'Test bot token: ' TELEGRAM_BOT_TOKEN; echo; export TELEGRAM_BOT_TOKEN
    export JARVIS_OWNER_ID='YOUR_NUMERIC_TELEGRAM_USER_ID'
    export JARVIS_PROVIDER='openai' JARVIS_MODEL='YOUR_EXACT_MODEL_ID'
+   export JARVIS_THINKING_LEVEL='high'   # optional; otherwise Pi chooses its default
    pnpm chat
    ```
 
