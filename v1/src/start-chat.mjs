@@ -5,6 +5,8 @@ import { Bot } from 'grammy';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram-chat.mjs';
+import { selectNativeTools } from './native-tools.mjs';
+import { appendShellTrace } from './shell-trace.mjs';
 
 async function main() {
   const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -28,9 +30,16 @@ async function main() {
   if (!(await modelRuntime.listCredentials()).some(c => c.providerId === provider && c.type === 'oauth')) {
     console.error('No OAuth login for this provider in the configured Pi credential store. See v1/README.md.'); return 1;
   }
-  const session = await openRunSession({ cwd, agentDir, modelRuntime, model });
+  const record = event => appendShellTrace(join(dir, 'traces'), { at: new Date().toISOString(), ...event });
+  const tools = await selectNativeTools({ enabled: process.env.JARVIS_NATIVE_TOOLS === '1', workspace: cwd, record });
+  if (tools.length) {
+    // Pi's 0600 long-output artifacts stay inside the readable workspace, not global /tmp.
+    process.env.TMPDIR = cwd;
+    console.log('Native diagnostic Bash and workspace read selected for owner turns.');
+  }
+  const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools });
   const bot = new Bot(token);
-  attachOwnerChat(bot, owner, session);
+  attachOwnerChat(bot, owner, session, { record });
   bot.catch(() => console.error('Telegram update failed; message and credentials omitted.'));
   const stop = () => { if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);

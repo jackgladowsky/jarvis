@@ -21,7 +21,7 @@ From `v1/` with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignor
    pnpm chat
    ```
 
-4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. Context lasts for this process only. The running v1 preview has no tools, persistent history, complete traces, or background actions yet.
+4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. Context lasts for this process only. The preview is tool-free by default and has no persistent history or background actions. Set `JARVIS_NATIVE_TOOLS=1` at startup to opt into diagnostic Bash and staged workspace text reads. Bash requires the digest pinned in `src/diagnostic-bash.mjs` to be present in local Docker (`--pull=never`); a failed preflight leaves chat tool-free. The sandbox has no host mounts, network, admin authority, or host credentials. Host process RSS is supplied as a per-call snapshot, not a host PID namespace. Text files and private Pi output artifacts can be read under `~/.jarvis-v1/workspace/`; bounded owner-turn traces are in `~/.jarvis-v1/traces/`. Turn the flag off and restart to roll back; coordinate restarts because history is in memory.
 
 ## Two ways to be useful
 
