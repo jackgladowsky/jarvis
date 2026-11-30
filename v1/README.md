@@ -28,7 +28,7 @@ From `v1/` with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignor
 
 Set `EXA_API_KEY` in the service's private `~/.jarvis-v1/chat.env` (0600) and restart at an idle point. This opts JARVIS into one tool, `jarvis_web_search`, backed by `web_search_exa` on the hosted Exa MCP server. It uses Pi's MCP client inside the normal owner-turn guard; it does not load global Pi plugins or expose fetch, paid agent runs, or arbitrary endpoints. Only the query and result count are sent as search arguments. Results and errors are linked to the turn in the private trace. Unset the key and restart to disable search. To test in Telegram: “Search the web for the official Node.js file system docs and link the source.”
 
-### Gmail consent (setup only)
+### Read-only Gmail and Telegram approvals
 
 Use a Google **web** OAuth client configured for an AI-powered agent, with Gmail API and Gmail MCP enabled and the exact authorized redirect `http://127.0.0.1:18764/oauth/callback`. Place the downloaded client at `~/.jarvis-v1/gmail/client.json` (0600; directory 0700). From the computer running your browser, open an interactive SSH session with port forwarding and start the one-time helper:
 
@@ -36,7 +36,9 @@ Use a Google **web** OAuth client configured for an AI-powered agent, with Gmail
 ssh -t -o ExitOnForwardFailure=yes -L 127.0.0.1:18764:127.0.0.1:18764 jack@jacks-server '~/.local/share/pi-node/current/bin/node ~/jarvis/v1/src/gmail-consent.mjs'
 ```
 
-Open the Google link printed in that terminal and approve Gmail read-only access. Don't copy a callback, authorization code or token into chat. The helper exchanges the code using PKCE, requires the token response to report exactly `gmail.readonly`, saves only the offline grant in `~/.jarvis-v1/gmail/grant.json` (0600), and exits. It won't overwrite an existing grant. Cancel with Ctrl-C. This does not enable mail tools or restart the bot.
+Open the Google link printed in that terminal and approve Gmail read-only access. Don't copy a callback, authorization code or token into chat. The helper exchanges the code using PKCE, requires the token response to report exactly `gmail.readonly`, saves only the offline grant in `~/.jarvis-v1/gmail/grant.json` (0600), and exits. It won't overwrite an existing grant. Cancel with Ctrl-C. Consent alone does not enable mail tools or restart the bot.
+
+To opt in after consent, set `JARVIS_GMAIL=readonly` in the private service environment and coordinate a restart. JARVIS can search and read threads via Google's hosted MCP endpoint, not send or modify mail. Ask “Find my latest email and tell me what it says.” When Google asks for confirmation, the bot sends an inline keyboard to the authorized private chat for that exact request. **Allow once** applies only to this call; **Always allow this tool** lets Google remember this tool for this agent; **Deny** stops the read. Only choices actually offered by Google are shown. Typed replies are not approvals. A stale card, timeout or restart cannot grant permission. While waiting, only the button click continues that turn; resend other questions after the bot finishes. There is no JARVIS-side “always allow” switch or fallback to the Gmail REST API. Mail and host/web tools cannot be mixed in the same turn.
 
 ## Two ways to be useful
 
