@@ -5,6 +5,18 @@ import { basename, join, resolve } from 'node:path';
 import { currentOwnerTurn } from './owner-turn.mjs';
 import { currentModelAttempt } from './model-trace.mjs';
 
+// A Gmail result (or a denial) must not turn into a shell command, file read,
+// or public search. Separate those capabilities even within a parallel batch.
+const turnChannels = new WeakMap();
+const mailTools = new Set(['jarvis_gmail_read', 'jarvis_gmail_search']);
+function claimChannel(turn, name) {
+  const channel = mailTools.has(name) ? 'gmail' : 'other';
+  if (turnChannels.has(turn) && turnChannels.get(turn) !== channel) {
+    throw new Error('Gmail and other tools cannot be mixed in the same owner turn');
+  }
+  turnChannels.set(turn, channel);
+}
+
 const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const spillFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const spillName = /^pi-bash-[0-9a-f]{16}\.log$/;
@@ -94,6 +106,7 @@ export function guardTool(definition, record, { artifactDir } = {}) {
       try {
         // A detached call can lose authority while waiting for the recorder.
         if (currentOwnerTurn() !== turn) throw new Error('Owner turn expired before tool execution');
+        claimChannel(turn, ids.toolName);
         if (isBash) directory = configuredDir ?? resolve(tmpdir());
         result = await definition.execute(toolCallId, params, ...rest);
       } catch (error) {
