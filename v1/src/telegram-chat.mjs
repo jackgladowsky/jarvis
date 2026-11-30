@@ -1,10 +1,6 @@
-// No bot API calls or model credentials needed to exercise this boundary in tests.
-export function ownerText(message, ownerId) {
-  if (!message || message.chat?.type !== 'private' || message.from?.is_bot !== false ||
-      message.from.id !== ownerId || message.chat.id !== ownerId || message.forward_origin ||
-      message.via_bot || message.sender_chat || typeof message.text !== 'string') return undefined;
-  return message.text.trim() || undefined;
-}
+import { ownerText, withOwnerTurn } from './owner-turn.mjs';
+
+export { ownerText };
 
 export async function answer(session, text) {
   const before = session.messages.at(-1);
@@ -37,8 +33,9 @@ export function attachOwnerChat(bot, ownerId, session) {
     if (!text) return;
     await ctx.replyWithChatAction('typing').catch(() => {});
     let result;
-    try { result = await answer(session, text); }
+    try { result = await withOwnerTurn(ctx.message, ownerId, () => answer(session, text)); }
     catch { await ctx.reply('I couldn’t complete that turn. Check the model login or try again.'); return; }
+    if (result === undefined) return;
     for (const chunk of replyChunks(result)) await ctx.reply(chunk);
   });
 }
