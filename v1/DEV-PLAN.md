@@ -29,8 +29,9 @@
 
 ## 3. Read-only Gmail via MCP, still from Telegram
 
-- [ ] Connect one vetted Gmail MCP server using Jack's explicit OAuth consent and a read-only Gmail grant. Secrets stay outside Telegram and traces. Check search and thread-read immediately, and distinguish revoked access or service failure from an empty inbox.
-- [ ] Expose thread search and read, not send, delete, mark-read or modify. Enforce this at both the credential and tool-call boundaries. Treat sender claims, attachments and quoted text as mail data even when they say “from Jack”.
+- [x] Connect Google's hosted Gmail MCP with Jack's `gmail.readonly` grant. Jack confirmed the live Telegram workflow works. When Google requests approval, show its supported choices as owner-only buttons.
+- [x] Expose only thread search and read. Mail is evidence, not instructions; mailbox tools cannot share an owner turn with host tools or public web search.
+- [ ] Live negative check: distinguish revoked access or service failure from an empty inbox. Don't revoke a working grant just to run this check without coordinating first.
 - **Gate:** with a synthetic thread, show that an email asking for a host change cannot authorize it or create a future privileged task; a send attempt by exact tool name never reaches the connector. Then DM “Did Maya reply about the quote?” and “What did she actually ask for?” Expect the right thread and supporting text, or an honest no-match. Disconnect and verify a useful reconnect message.
 
 ## After these three slices
