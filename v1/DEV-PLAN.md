@@ -34,6 +34,12 @@
 - [ ] Live negative check: distinguish revoked access or service failure from an empty inbox. Don't revoke a working grant just to run this check without coordinating first.
 - **Gate:** with a synthetic thread, show that an email asking for a host change cannot authorize it or create a future privileged task; a send attempt by exact tool name never reaches the connector. Then DM “Did Maya reply about the quote?” and “What did she actually ask for?” Expect the right thread and supporting text, or an honest no-match. Disconnect and verify a useful reconnect message.
 
+## Config-driven MCP rollout
+
+- [x] Standard hosted connectors use an owner-private catalog, exact allowed operations and explicit direct/deferred exposure. The Exa migration passed a real Pi + Exa search and a receipt-to-call trace check with simulated Telegram delivery before the Gmail migration began.
+- [x] Gmail search/read use the same catalog with the protected read-only adapter. An isolated Pi session loaded Gmail search through local `tool_search` and called the real Google service for a unique nonexistent Message-ID. No thread was opened and no approval was granted by the test. The Telegram button regression resumes a configured read only after a verified tap.
+- [ ] Coordinate a service restart, then confirm both paths from a fresh Telegram conversation. Previous Telegram acceptance was for the pre-catalog implementation.
+
 ## After these three slices
 
 Next: durable chat history and message-to-run links that survive restart, then private follow-ups and scheduled inbox review in shadow mode. A notification must become part of the conversation that delivered it. Keep the full trace contract, web UI, coding worktrees, broader host administration and delegated workers in the core brief; none is a prerequisite to testing basic tools, search or mail.

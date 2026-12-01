@@ -6,8 +6,9 @@ import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram-chat.mjs';
 import { selectNativeTools } from './native-tools.mjs';
-import { createWebSearchTool } from './web-search.mjs';
-import { createGmailTools } from './gmail-mcp.mjs';
+import { loadMcpConfig } from './mcp-config.mjs';
+import { createConfiguredMcpTools } from './configured-mcp.mjs';
+import { createConfiguredGmailTools, selectGmailEntry } from './configured-gmail.mjs';
 import { createGmailButtons } from './gmail-buttons.mjs';
 import { createApprovalLane } from './approval-lane.mjs';
 import { createSessionTrace } from './session-trace.mjs';
@@ -49,19 +50,23 @@ async function main() {
     process.env.TMPDIR = cwd;
     console.log('Host Bash and file read selected for verified owner turns.');
   }
-  const search = createWebSearchTool({ apiKey: process.env.EXA_API_KEY, record });
-  if (search) tools.push(search);
+  let servers = [];
+  try { servers = await loadMcpConfig(join(dir, 'mcp.json')); }
+  catch { console.error('Invalid private mcp.json; configured MCP tools are disabled.'); }
+  const configured = await createConfiguredMcpTools({ servers: servers.filter(s => s.adapter === 'standard' && s.enabled),
+    env: process.env, record, onUnavailable: name => console.error(`Configured MCP unavailable: ${name}`) });
+  tools.push(...configured);
   const bot = new Bot(token);
-  const gmailEnabled = process.env.JARVIS_GMAIL === 'readonly';
-  const lane = gmailEnabled ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
-  const buttons = gmailEnabled ? createGmailButtons({ bot, ownerId: owner, record }) : undefined;
-  if (gmailEnabled) {
-    tools.push(...createGmailTools({ dir: join(dir, 'gmail'), record, ask: req => lane.waitForTap(() => buttons.ask(req)) }));
-  }
+  const gmailEntry = selectGmailEntry(servers, process.env.JARVIS_GMAIL);
+  const lane = gmailEntry ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
+  const buttons = gmailEntry ? createGmailButtons({ bot, ownerId: owner, record }) : undefined;
+  tools.push(...createConfiguredGmailTools(gmailEntry, { dir: join(dir, 'gmail'), record,
+    ask: req => lane.waitForTap(() => buttons.ask(req)) }));
   const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, sessionManager, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
   const unsubscribe = subscribeSessionTrace(session, record);
   await record({ type: 'session.start', role: 'system', provider: session.model.provider, model: session.model.id,
-    thinkingLevel: session.thinkingLevel, activeTools: session.getActiveToolNames(), systemPrompt: session.systemPrompt });
+    thinkingLevel: session.thinkingLevel, activeTools: session.getActiveToolNames(),
+    deferredCatalog: tools.filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: session.systemPrompt });
   console.log(`Session trace: ${sessionId}`);
   console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);
   attachOwnerChat(bot, owner, session, { record, lane });
@@ -69,7 +74,7 @@ async function main() {
   const stop = () => { buttons?.close(); if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
   try {
-    await bot.start({ allowed_updates: gmailEnabled ? ['message', 'callback_query'] : ['message'], onStart: () => console.log('JARVIS v1 is polling for owner DMs.') });
+    await bot.start({ allowed_updates: gmailEntry ? ['message', 'callback_query'] : ['message'], onStart: () => console.log('JARVIS v1 is polling for owner DMs.') });
   } finally {
     buttons?.close();
     if (lane) { await session.abort().catch(() => {}); await lane.drain(); }

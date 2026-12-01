@@ -1,0 +1,21 @@
+// Operator check: no model calls, no tools/call and no mailbox access. Do not print config/credentials.
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { loadMcpConfig } from './mcp-config.mjs';
+import { createConfiguredMcpTools } from './configured-mcp.mjs';
+
+try {
+  const servers = await loadMcpConfig(join(homedir(), '.jarvis-v1', 'mcp.json'));
+  const standard = servers.filter(s => s.enabled && s.adapter === 'standard');
+  const unavailable = new Set();
+  const tools = await createConfiguredMcpTools({ servers: standard, env: process.env,
+    onUnavailable: name => unavailable.add(name), record: () => { throw new Error('Read-only configuration check'); } });
+  for (const tool of tools) console.log(`${tool.name}: ${tool.exposure ?? 'direct'}`);
+  for (const name of unavailable) console.error(`${name}: tool discovery incomplete or unavailable`);
+  const expected = standard.reduce((count, server) => count + Object.keys(server.toolExposure).length, 0);
+  if (unavailable.size || tools.length !== expected) process.exitCode = 1;
+  for (const s of servers.filter(s => s.enabled && s.adapter !== 'standard')) {
+    console.log(`${s.name}: configured ${Object.keys(s.toolExposure).join(', ')} (protected adapter; not invoked)`);
+  }
+  if (!servers.some(s => s.enabled)) console.log('No enabled MCP servers.');
+} catch { console.error('MCP configuration check failed (details omitted).'); process.exitCode = 1; }

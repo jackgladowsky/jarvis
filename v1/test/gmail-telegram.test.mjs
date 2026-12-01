@@ -7,7 +7,8 @@ import { attachOwnerChat } from '../src/telegram-chat.mjs';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createGmailTools } from '../src/gmail-mcp.mjs';
+import { createConfiguredGmailTools, selectGmailEntry } from '../src/configured-gmail.mjs';
+import { loadMcpConfig } from '../src/mcp-config.mjs';
 
 // Exercise the same single, sequential stream of updates bot.start uses:
 // no second poller, fake chat transport, no Google account, no mailbox data.
@@ -45,7 +46,15 @@ test('verified Telegram tap resumes only its original Gmail tool and delivers th
     }
     return Response.json({jsonrpc:'2.0',id,result});
   });
-  const [,read]=createGmailTools({dir,record,ask:req=>lane.waitForTap(()=>buttons.ask(req))});
+  const path=join(dir,'mcp.json');
+  await writeFile(path,JSON.stringify({mcpServers:{mail:{url:'https://gmailmcp.googleapis.com/mcp/v1',adapter:'gmail-readonly',
+    exposure:'hidden',toolExposure:{get_thread:'deferred'}}}}),{mode:0o600});
+  const catalog=await loadMcpConfig(path);
+  assert.equal(selectGmailEntry(catalog,'off'),undefined);
+  assert.equal(selectGmailEntry([], 'readonly'),undefined); // the old flag cannot silently restore removed tools
+  const tools=createConfiguredGmailTools(selectGmailEntry(catalog),{dir,record,ask:req=>lane.waitForTap(()=>buttons.ask(req))});
+  assert.deepEqual(tools.map(t=>[t.name,t.exposure]),[['jarvis_gmail_read','deferred']]);
+  const [read]=tools;
   const session={messages:[],async prompt(){const r=await read.execute('call-abc',{threadId:'fixture'});assert.match(r.content[0].text,/Verified result/);
     this.messages.push({role:'assistant',stopReason:'stop',content:[{type:'text',text:'Verified result'}]});}};
   attachOwnerChat(bot,owner,session,{record,lane});

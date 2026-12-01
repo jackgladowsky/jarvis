@@ -9,6 +9,7 @@
   "packageManager": "pnpm@10.26.2",
   "scripts": {
     "chat": "node src/start-chat.mjs",
+    "mcp:check": "node --env-file-if-exists=\"$HOME/.jarvis-v1/chat.env\" src/check-mcp.mjs",
     "trace": "node src/inspect-trace.mjs",
     "test": "node --test test/*.test.mjs"
   },
