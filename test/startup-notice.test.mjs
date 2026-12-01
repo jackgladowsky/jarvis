@@ -9,6 +9,7 @@ import { openRunSession } from '../src/pi-session.mjs';
 import { currentOwnerTurn } from '../src/owner-turn.mjs';
 import { instrumentModelRuntime, subscribeSessionTrace } from '../src/trace/model-trace.mjs';
 import { attachStartupNotice } from '../src/telegram/startup-notice.mjs';
+import { openSharedChat } from '../src/memory/shared-chat.mjs';
 
 const owner = 41, line = 'Fixture-generated line, not a preset.';
 const botInfo = { id: 55, is_bot: true, first_name: 'FixtureBot', username: 'fixture_bot' };
@@ -52,7 +53,10 @@ for (const mode of ['generated', 'generation-error', 'ambiguous-send']) {
       polls.push(payload.timeout);
       return { ok: true, result: polls.length === 1 ? [] : [incoming] };
     });
-    attachStartupNotice(bot, owner, session, record);
+    const history = openSharedChat(':memory:'), pushed = [];
+    t.after(() => history.close());
+    history.subscribe(row => pushed.push(row));
+    attachStartupNotice(bot, owner, session, record, { append: history.append });
     bot.on('message:text', async ctx => { received = ctx.message.message_id === 11; await bot.stop(); });
     await bot.start({ allowed_updates: ['message'] });
 
@@ -70,6 +74,9 @@ for (const mode of ['generated', 'generation-error', 'ambiguous-send']) {
     assert.equal(sends[0].chat_id, owner);
     const delivery = events.find(e => e.type === 'telegram.delivery.outcome');
     assert.equal(delivery.runId, attempt.runId);
+    assert.deepEqual(history.recent(), pushed); // reconnect snapshot matches the rows pushed live
+    assert.deepEqual(pushed.map(({ surface, role, runId, text }) => ({ surface, role, runId, text })),
+      mode === 'ambiguous-send' ? [] : [{ surface: 'telegram', role: 'assistant', runId: attempt.runId, text: sends[0].text }]);
     const finalContext = session.messages.at(-1);
     assert.equal(finalContext.customType, 'startup-delivery');
     if (mode === 'generation-error') {

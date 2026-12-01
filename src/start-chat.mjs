@@ -90,7 +90,7 @@ async function main() {
   const restore = createRecentChatRestore({ root: traceDir, ownerId: owner, session, limit, record });
   attachOwnerChat(bot, owner, session, { record, lane, append: web?.history.append,
     restore: web ? web.history.sync('telegram', session, limit, record, restore) : restore });
-  attachStartupNotice(bot, owner, session, record, () => web?.markReady());
+  attachStartupNotice(bot, owner, session, record, { onSettled: () => web?.markReady(), append: web?.history.append });
   bot.catch(() => console.error('Telegram update failed; message and credentials omitted.'));
   const stop = () => { web?.stop(); buttons?.close(); if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);

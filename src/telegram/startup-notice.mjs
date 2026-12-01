@@ -30,7 +30,7 @@ async function greeting(session, signal) {
 
 // Observe the first successful poll rather than announcing readiness on a failed
 // handshake. Use the real poller (no second getUpdates, no dropped updates).
-export function attachStartupNotice(bot, ownerId, session, record, onSettled) {
+export function attachStartupNotice(bot, ownerId, session, record, { onSettled, append } = {}) {
   if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Expected a private Telegram owner ID');
   let attempted = false;
   bot.api.config.use(async (prev, method, payload, signal) => {
@@ -79,6 +79,10 @@ export function attachStartupNotice(bot, ownerId, session, record, onSettled) {
     await record({ type: 'telegram.delivery.outcome', role: 'transport', ...delivery, ...outcome });
     // Delivery failure is not a reason to send a second (fallback) message.
     const confirmed = outcome.status === 'delivered';
+    if (confirmed && typeof outcome.receipt.text === 'string' && outcome.receipt.text.trim()) {
+      try { append?.({ surface: 'telegram', role: 'assistant', runId, text: outcome.receipt.text }); }
+      catch { console.error('Shared chat could not store the confirmed restart greeting.'); }
+    }
     await session.sendCustomMessage({ customType: 'startup-delivery', display: false,
       content: confirmed ? `Startup message delivered to the owner: ${text}` : 'Delivery of the startup message was not confirmed.',
       details: { ...delivery, status: outcome.status, deliveredMessageId: outcome.deliveredMessageId } }, { triggerTurn: false });
