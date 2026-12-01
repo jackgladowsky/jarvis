@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -12,6 +12,7 @@ import { instrumentModelRuntime, subscribeSessionTrace } from '../src/trace/mode
 import { openRunSession } from '../src/pi-session.mjs';
 import { attachOwnerChat } from '../src/telegram/telegram-chat.mjs';
 import { guardTool } from '../src/turn-tools.mjs';
+import { createOwnerNotes } from '../src/memory/owner-notes.mjs';
 import { createRecentChatRestore } from '../src/memory/recent-chat.mjs';
 import { currentOwnerTurn } from '../src/owner-turn.mjs';
 
@@ -45,13 +46,16 @@ test('reconstruct an owner DM, two inference attempts, a long tool result and a 
     parameters:{type:'object',properties:{query:{type:'string'}},required:['query']},
     execute:async()=>({content:[{type:'text',text:big}], details:{test:true}}),
   },trace.record);
-  const session = await openRunSession({ cwd:dir,agentDir:dir,modelRuntime:rt,model,tools:[lookup],sessionManager:sm });
+  await writeFile(join(dir, 'MEMORY.md'), 'Workshop: Friday.', { mode: 0o600 });
+  const session = await openRunSession({ cwd:dir,agentDir:dir,modelRuntime:rt,model,tools:[lookup],sessionManager:sm,
+    ownerNotes: createOwnerNotes({ dir, ownerId: chatId }) });
   const unsubscribe = subscribeSessionTrace(session,trace.record);
   t.after(() => { unsubscribe(); session.dispose(); });
   let handler;
   attachOwnerChat({ on: (_,fn) => handler=fn },chatId,session,{record:trace.record});
   await handler({message:{message_id:7,chat:{id:chatId,type:'private'},from:{id:chatId,is_bot:false},text:'Inspect this.'},
     replyWithChatAction: async()=>{}, reply:async text=>{assert.equal(text,'Measured.');return {message_id:8,text,chat:{id:chatId,type:'private'},from:{id:55,is_bot:true}};}});
+  await writeFile(join(dir, 'MEMORY.md'), 'Workshop: Monday.');
   await handler({message:{message_id:9,chat:{id:chatId,type:'private'},from:{id:chatId,is_bot:false},text:'Check again.'},
     replyWithChatAction:async()=>{}, reply:async()=>({message_id:10})});
   await trace.flush();
@@ -81,6 +85,11 @@ test('reconstruct an owner DM, two inference attempts, a long tool result and a 
   const second = events.find(e=>e.deliveredMessageId===10);
   assert.notEqual(second.runId, inbound.runId);
   const nextContext = events.find(e=>e.runId===second.runId && e.type==='model.attempt.start').context;
+  assert.ok(turn.filter(e=>e.type==='model.attempt.start').every(e=>JSON.stringify(e.context.messages).includes('Workshop: Friday.')));
+  assert.match(JSON.stringify(nextContext.messages), /Workshop: Monday/);
+  assert.doesNotMatch(JSON.stringify(nextContext), /Workshop: Friday/);
+  assert.doesNotMatch(nextContext.systemPrompt, /Workshop: Monday/);
+  assert.doesNotMatch(JSON.stringify(session.messages), /Workshop:/);
   assert.ok(JSON.stringify(nextContext.messages).includes('Inspect this.'));
   assert.ok(JSON.stringify(nextContext.messages).includes(big));
   // A fresh process knows only the Telegram receipt. It must find the right run without exposing content.

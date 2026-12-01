@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Bot } from 'grammy';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { createRecentChatRestore, restoreLimit } from './memory/recent-chat.mjs';
+import { createOwnerNotes } from './memory/owner-notes.mjs';
 import { createSearchMemory } from './memory/search-memory.mjs';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram/telegram-chat.mjs';
@@ -79,7 +80,8 @@ async function main() {
     memory = createSearchMemory({ dir, ownerId: owner, sessionId, record });
     tools.push(memory.tool);
   }
-  const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, sessionManager, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
+  const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, sessionManager,
+    ownerNotes: createOwnerNotes({ dir, ownerId: owner }), thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
   const unsubscribe = subscribeSessionTrace(session, record);
   await record({ type: 'session.start', role: 'system', provider: session.model.provider, model: session.model.id,
     thinkingLevel: session.thinkingLevel, activeTools: session.getActiveToolNames(),
