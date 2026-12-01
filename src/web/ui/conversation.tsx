@@ -5,7 +5,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 type Activity = { durationMs: number; count: number; tools: { name: string; status: 'done' | 'error' | 'unconfirmed' }[] };
-export type Message = { activity?: Activity; id: number; role: 'user' | 'assistant'; surface: 'web' | 'telegram'; text: string; time: string };
+export type Message = { replyTo?: number; activity?: Activity; id: number; role: 'user' | 'assistant'; surface: 'web' | 'telegram'; text: string; time: string };
 type Glyph = 'send' | 'search' | 'logout' | 'down' | 'close' | 'copy' | 'check';
 const paths: Record<Glyph, string> = {
   send: 'M12 19V5m-6 6 6-6 6 6', down: 'M12 5v14m-6-6 6 6 6-6', search: 'M16 16l4 4M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z',
@@ -76,17 +76,18 @@ function ReplyActivity({ activity: a }: { activity?: Activity }) {
     </>}</div>
   </details>;
 }
-const Entry = memo(function Entry({ m }: { m: Message }) {
+const Entry = memo(function Entry({ m, onReply }: { m: Message; onReply: (m: Message) => void }) {
   return <article id={`message-${m.id}`} tabIndex={-1} className={`message ${m.role}`}>
     <div className="byline">{m.role === 'assistant' && <Mark />}<b>{m.role === 'assistant' ? 'Jarvis' : 'You'}</b><Clock time={m.time} />{m.surface === 'telegram' && <span className="source">Telegram</span>}</div>
+    {m.replyTo && <small className="reply-reference">Reply to message #{m.replyTo}</small>}
     <div className="message-text">{m.role === 'assistant' ? <RichText text={m.text} /> : m.text}</div>
-    {m.role === 'assistant' && <div className="reply-footer"><ReplyActivity activity={m.activity} /><CopyButton text={m.text} /></div>}
+    <div className="reply-footer">{m.role === 'assistant' && <><ReplyActivity activity={m.activity} /><CopyButton text={m.text} /></>}<button className="reply-link" onClick={() => onReply(m)}>Reply</button></div>
   </article>;
 });
-export const Entries = memo(function Entries({ messages }: { messages: Message[] }) {
+export const Entries = memo(function Entries({ messages, onReply }: { messages: Message[]; onReply: (m: Message) => void }) {
   return <>{messages.map((m, i) => <Fragment key={m.id}>
     {(!i || dayLabel(messages[i - 1]) !== dayLabel(m)) && <div className="date-line"><span>{dayLabel(m)}</span></div>}
-    <Entry m={m} />
+    <Entry m={m} onReply={onReply} />
   </Fragment>)}</>;
 });
 

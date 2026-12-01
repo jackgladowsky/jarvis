@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const profile = await mkdtemp(join(tmpdir(), 'jarvis-ui-check-'));
 const dist = resolve(process.argv[2] || 'dist/web-preview');
+const approval = Promise.withResolvers();
 const date = new Date().toISOString();
 let messages = [], authenticated = false, subscribers = new Set();
 const row = (text, role, surface = 'web') => ({ id: messages.length + 1, text, role, time: date, surface });
@@ -25,11 +26,19 @@ const app = createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write(`event: snapshot\ndata: ${JSON.stringify(messages)}\n\n`);
     subscribers.add(res); res.once('close', () => subscribers.delete(res)); return;
   }
+  if (req.url === '/jarvis/api/approval') {
+    let body = ''; for await (const chunk of req) body += chunk;
+    if (body !== JSON.stringify({ id: 'fixture', choice: 'DENY_ONCE' })) { res.writeHead(409).end(); return; }
+    for (const sub of subscribers) sub.write('event: approvals\ndata: []\n\n');
+    approval.resolve(); return send({ ok: true });
+  }
   if (req.url === '/jarvis/api/chat') {
     let body = ''; for await (const chunk of req) body += chunk;
     const message = row(JSON.parse(body).text, 'user'); messages.push(message);
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
     res.write(JSON.stringify({ type: 'accepted', message }) + '\n');
+    for (const sub of subscribers) sub.write(`event: approvals\ndata: ${JSON.stringify([{ id: 'fixture', name: 'search_threads', target: '<sample target>', choices: ['ALLOW_ONCE','DENY_ONCE'] }])}\n\n`);
+    await approval.promise;
     const partial = 'A **formatted reply** with [a source](https://example.com).\n\n```js\nconst tag = "<b>";';
     res.write(JSON.stringify({ type: 'delta', text: partial }) + '\n'); await delay(950);
     const answer = row(partial + '\n```\n\n| Key | Value |\n| --- | --- |\n| Mode | `test` |\n\n- [x] Done\n\n![remote](https://example.com/pixel.png)', 'assistant'); answer.activity = { count: 0, durationMs: 420, tools: [] }; messages.push(answer);
@@ -70,7 +79,8 @@ try {
   await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
   await ev("document.querySelector('form button').click()"); await shown('Start a conversation.');
   await ev("document.querySelector('.empty button').click()"); assert.equal(await ev('document.activeElement.tagName'), 'TEXTAREA');
-  await cdp('Input.insertText', { text: 'First message' }); await ev("document.querySelector('.send').click()");
+  await wait(() => subscribers.size); await cdp('Input.insertText', { text: 'First message' }); await ev("document.querySelector('.send').click()");
+  await shown('Search Gmail?'); await shown('<sample target>'); await ev("Array.from(document.querySelectorAll('.permission button')).find(b => b.textContent === 'Deny').click()");
   await wait(() => ev("document.querySelector('.streaming .code-block pre code')?.textContent === 'const tag = \"<b>\";' && document.querySelector('.streaming strong')?.textContent === 'formatted reply'"));
   await wait(() => ev("document.querySelector('.assistant table td code')?.textContent === 'test'"));
   await wait(() => ev("document.querySelector('.code-block .token.keyword')?.textContent === 'const'"));

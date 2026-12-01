@@ -1,10 +1,13 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Entries, FindMessage, Fold, Icon, Mark, RichText } from './conversation';
 import type { Message } from './conversation';
 import './style.css';
 
+const choiceLabels = { ALLOW_ONCE: 'Allow once', DENY_ONCE: 'Deny', ALLOW_TOOL_ALWAYS: 'Always allow this tool' };
+type Choice = keyof typeof choiceLabels;
+type Approval = { id: string; name: string; target: string; choices: Choice[] };
 type StreamEvent = { type: 'accepted' | 'done'; message: Message } | { type: 'delta'; text: string } | { type: 'error' | 'warning'; error: string };
 const request = (name: string, payload?: unknown) => fetch(`./api/${name}`, payload === undefined ? undefined : {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
@@ -18,6 +21,9 @@ function App() {
   const [view, setView] = useState<'loading' | 'locked' | 'chat' | 'unavailable' | 'denied'>('loading');
   const [tailnet, setTailnet] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [target, setTarget] = useState<Message | null>(null);
+  const [cards, setCards] = useState<Approval[]>([]);
+  const [deciding, setDeciding] = useState('');
   const [draft, setDraft] = useState('');
   const [passcode, setPasscode] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -32,6 +38,7 @@ function App() {
   const [away, setAway] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const selectReply = useCallback((m: Message) => { setTarget(m); composer.current?.focus(); }, []);
   const streaming = useRef(false);
   const pin = useRef(true);
   const remember = (message: Message) => setMessages(previous => previous.some(m => m.id === message.id) ? previous : [...previous, message]);
@@ -47,26 +54,34 @@ function App() {
   function connect() { void load().catch(() => setView('unavailable')); }
   useEffect(connect, []);
   useEffect(() => {
-    if (view !== 'chat' || busy) return;
+    if (view !== 'chat') { setCards([]); setTarget(null); return; }
     let active = true;
     const events = new EventSource('./api/events');
     const lock = () => { if (active) { events.close(); setMessages([]); setView('locked'); } };
+    events.addEventListener('approvals', e => { if (active) setCards(JSON.parse(e.data)); });
     events.addEventListener('snapshot', e => {
-      if (!active || streaming.current) return;
+      if (!active) return;
       setMessages(JSON.parse(e.data)); setLive(true);
     });
     events.addEventListener('row', e => {
-      if (!active || streaming.current) return;
+      if (!active) return;
       const message: Message = JSON.parse(e.data);
       setMessages(old => old.some(m => m.id === message.id) ? old : [...old, message].slice(-100));
     });
     events.addEventListener('locked', lock);
     events.onerror = () => {
-      setLive(false);
+      setLive(false); setCards([]);
       if (active) void request('history').then(r => { if (!active) return; if (r.status === 401) lock(); else if (r.status === 403) { events.close(); setMessages([]); setView('denied'); } }).catch(() => {});
     };
     return () => { active = false; events.close(); setLive(false); };
-  }, [view, busy]);
+  }, [view]);
+  async function decide(id: string, choice: Choice) {
+    if (deciding) return;
+    setDeciding(id); setError('');
+    try { await requireOk(await request('approval', { id, choice })); setCards(old => old.filter(c => c.id !== id)); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t record that decision.'); }
+    finally { setDeciding(''); }
+  }
   useLayoutEffect(() => { if (pin.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [messages, pending, visibleReply, view]);
   useEffect(() => {
     if (view !== 'chat') return;
@@ -102,7 +117,7 @@ function App() {
     setDraft(''); setPending(text); setReply(''); setAnswered(false); setError('');
     let accepted = false, completed = false;
     try {
-      const res = await request('chat', { text });
+      const res = await request('chat', { text, ...(target && { replyTo: target.id }) });
       if (res.status === 401) { setMessages([]); setView('locked'); throw new Error('Your session expired. Sign in to continue.'); }
       if (res.status === 403) { setMessages([]); setView('denied'); throw new Error('Owner access required.'); }
       const reader = (await requireOk(res)).body?.pipeThrough(new TextDecoderStream()).getReader();
@@ -117,7 +132,7 @@ function App() {
             const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1);
             if (!line) continue;
             const item = JSON.parse(line) as StreamEvent;
-            if (item.type === 'accepted') { setPending(null); remember(item.message); accepted = true; }
+            if (item.type === 'accepted') { setPending(null); setTarget(old => old?.id === target?.id ? null : old); remember(item.message); accepted = true; }
             else if (item.type === 'delta') setReply(old => old + item.text);
             else if (item.type === 'done') { remember(item.message); setReply(''); setAnswered(true); completed = true; }
             else if (item.type === 'warning') setError(item.error);
@@ -144,17 +159,21 @@ function App() {
         : <><h1>{view === 'denied' ? 'Owner access only' : 'Connection lost'}</h1><p>{view === 'denied' ? 'Connect with your owner Tailscale account to open this workspace.' : 'Check your connection and try again.'}</p><button className="primary" onClick={connect}>Try again</button></>}
     </section></main> : <main className="chat" aria-label="Conversation">
       <div className="scroll" ref={scroll} onScroll={e => { const el = e.currentTarget; pin.current = el.scrollHeight - el.scrollTop - el.clientHeight < 85; setAway(!pin.current); }}>
-        {empty ? <section className="empty"><div className="empty-rule" /><h2>Start a conversation.</h2><p>Your messages from here and Telegram appear together.</p><button type="button" onClick={() => composer.current?.focus()}>Write the first message <Icon name="down" /></button></section>
-        : <div className="thread" role="log" aria-label="Conversation messages" aria-live="off"><Entries messages={messages} />
+        {empty ? <section className="empty"><div className="empty-rule" /><h2>Start a conversation.</h2><p>Your private workspace, across your devices.</p><button type="button" onClick={() => composer.current?.focus()}>Write the first message <Icon name="down" /></button></section>
+        : <div className="thread" role="log" aria-label="Conversation messages" aria-live="off"><Entries messages={messages} onReply={selectReply} />
           {pending !== null && <article className="message user"><div className="byline"><b>You</b></div><div className="message-text">{pending}</div></article>}
           {busy && !answered && <article className="message assistant"><div className="byline"><Mark /><b>Jarvis</b></div>{visibleReply ? <div className="message-text streaming"><RichText text={visibleReply} /></div> : <div className="waiting" role="status"><i /><i /><i /><span>{pending !== null ? 'Sending' : 'Thinking'}</span></div>}</article>}
         </div>}
       </div>
       <div className="dock-wrap"><div className="dock">{away && <button className="latest" type="button" onClick={latest}><Icon name="down" /> Latest messages</button>}{error && <p className="error" role="alert">{error}</p>}
+        {cards.map(card => <section className="permission" aria-label="Gmail permission" key={card.id}><strong>{card.name === 'get_thread' ? 'Read Gmail thread?' : 'Search Gmail?'}</strong><p><code dir="auto">{card.target}</code></p>
+          <small>Read-only · {card.choices.includes('ALLOW_TOOL_ALWAYS') ? 'Always allow applies to future uses of this Google tool.' : 'This decision applies to this request.'}</small>
+          <div>{card.choices.map(c => <button disabled={!!deciding} type="button" key={c} onClick={() => void decide(card.id, c)}>{choiceLabels[c]}</button>)}</div></section>)}
+        {target && <div className="reply-preview"><span>Reply to {target.role === 'user' ? 'you' : 'Jarvis'} · {target.text.slice(0, 120)}</span><button aria-label="Cancel reply" onClick={() => setTarget(null)}><Icon name="close" /></button></div>}
         <form className="composer" onSubmit={send}><textarea ref={composer} aria-label="Message Jarvis" placeholder="Message Jarvis…" rows={1} maxLength={4000} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
         }} /><button className="send" type="submit" aria-label="Send message" title="Send message" disabled={busy || !draft.trim()}><Icon name="send" /></button></form>
-        <div className="hint"><span>Web <span aria-hidden="true">↔</span> Telegram</span><span className="keys">Enter to send <b>/</b> Shift + Enter for a new line</span>{draft.length >= 3500 && <span>{draft.length} / 4000</span>}</div>
+        <div className="hint"><span>Private workspace</span><span className="keys">Enter to send <b>/</b> Shift + Enter for a new line</span>{draft.length >= 3500 && <span>{draft.length} / 4000</span>}</div>
       </div></div>
       {finding && <FindMessage messages={messages} onClose={() => setFinding(false)} onSelect={locate} />}
     </main>}

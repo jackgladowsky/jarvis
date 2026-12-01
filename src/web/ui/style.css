@@ -20,6 +20,13 @@
   color: var(--text);
 }
 * { box-sizing: border-box; }
+.reply-link, .reply-reference { color: var(--secondary); font-size: 12px; }.reply-link { min-height: 32px; }.reply-link:hover { color: var(--copper); }
+.reply-preview { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; color: var(--muted); font-size: 12px; }.reply-preview span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.reply-preview svg { width: 16px; }
+.permission { background: var(--surface); padding: 12px 14px; border: 1px solid var(--line); border-left: 2px solid var(--copper); border-radius: 9px; margin-bottom: 8px; font-size: 14px; }
+.permission p { margin: 6px 0; overflow: auto; max-height: 14dvh; overflow-wrap: anywhere; white-space: pre-wrap; }
+.permission small { color: var(--muted); }.permission div { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.permission button { border: 1px solid var(--line); border-radius: 6px; padding: 8px 11px; min-height: 40px; }.permission button:hover { background: var(--raised); }
+.permission button:disabled { opacity: .55; }
 body { margin: 0; min-width: 280px; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; }
