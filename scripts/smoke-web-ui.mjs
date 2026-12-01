@@ -85,7 +85,9 @@ try {
     const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); messages.push(m);
     for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(m)}\n\n`);
   }
-  await shown('Note 23.'); await size(390, 844, true); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const chatStartsAtMast = () => ev("Math.abs(document.querySelector('.scroll').getBoundingClientRect().top - document.querySelector('.mast').getBoundingClientRect().bottom) < 1");
+  await shown('Note 23.'); assert.equal(await chatStartsAtMast(), true);
+  await size(390, 844, true); assert.equal(await chatStartsAtMast(), true); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
   await ev("document.querySelector('.find-button').click()"); await shown('Find a message');
   await cdp('Input.insertText', { text: 'Note 3.' }); await wait(() => ev("document.querySelectorAll('.results button').length === 1"));
