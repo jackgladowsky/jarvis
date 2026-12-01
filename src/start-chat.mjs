@@ -1,0 +1,98 @@
+import { mkdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { Bot } from 'grammy';
+import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
+import { createRecentChatRestore, restoreLimit } from './memory/recent-chat.mjs';
+import { openRunSession } from './pi-session.mjs';
+import { attachOwnerChat } from './telegram/telegram-chat.mjs';
+import { attachStartupNotice } from './telegram/startup-notice.mjs';
+import { selectNativeTools } from './native-tools.mjs';
+import { loadMcpConfig } from './mcp/mcp-config.mjs';
+import { createConfiguredMcpTools } from './mcp/configured-mcp.mjs';
+import { createConfiguredGmailTools, selectGmailEntry } from './mcp/configured-gmail.mjs';
+import { createGmailButtons } from './telegram/gmail-buttons.mjs';
+import { createApprovalLane } from './telegram/approval-lane.mjs';
+import { createSessionTrace } from './trace/session-trace.mjs';
+import { instrumentModelRuntime, subscribeSessionTrace } from './trace/model-trace.mjs';
+
+async function main() {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const owner = Number(process.env.JARVIS_OWNER_ID);
+  const provider = process.env.JARVIS_PROVIDER || 'openai';
+  const modelId = process.env.JARVIS_MODEL;
+  if (!token || !Number.isSafeInteger(owner) || owner < 1 || !modelId) {
+    console.error('Set TELEGRAM_BOT_TOKEN, JARVIS_OWNER_ID and JARVIS_MODEL (see README.md).');
+    return 1;
+  }
+  let limit;
+  try { limit = restoreLimit(process.env.JARVIS_RESTORE_MESSAGES); }
+  catch { console.error('Set JARVIS_RESTORE_MESSAGES to an integer from 0 to 100.'); return 1; }
+  process.umask(0o077);
+  const dir = join(homedir(), '.jarvis');
+  const agentDir = join(dir, 'pi');
+  const cwd = join(dir, 'workspace');
+  await mkdir(agentDir, { recursive: true, mode: 0o700 });
+  await mkdir(cwd, { recursive: true, mode: 0o700 });
+  const modelRuntime = await ModelRuntime.create({ authPath: process.env.JARVIS_PI_AUTH_PATH || join(agentDir, 'auth.json'), modelsPath: null,
+    modelsStorePath: join(agentDir, 'catalog.json'), refreshOnCreate: false, allowModelNetwork: false });
+  const model = modelRuntime.getModel(provider, modelId);
+  if (!model) { console.error('Unknown model. Check the exact provider and model ID with Pi.'); return 1; }
+  if (!(await modelRuntime.listCredentials()).some(c => c.providerId === provider && c.type === 'oauth')) {
+    console.error('No OAuth login for this provider in the configured Pi credential store. See README.md.'); return 1;
+  }
+  const sessionManager = SessionManager.inMemory(cwd);
+  const sessionId = sessionManager.getSessionId();
+  const traceDir = join(dir, 'traces', 'sessions');
+  const trace = createSessionTrace({ dir: traceDir, sessionId, chatId: owner });
+  const record = async event => {
+    try { await trace.record(event); }
+    catch (error) { console.error(`Trace write failed: session ${sessionId}, event ${event.type}`); throw error; }
+  };
+  instrumentModelRuntime(modelRuntime, record);
+  const tools = selectNativeTools({ mode: process.env.JARVIS_NATIVE_TOOLS, workspace: cwd, record });
+  if (tools.length) {
+    // Pi's 0600 long-output artifacts stay inside the readable workspace, not global /tmp.
+    process.env.TMPDIR = cwd;
+    console.log('Host Bash and file read selected for verified owner turns.');
+  }
+  let servers = [];
+  try { servers = await loadMcpConfig(join(dir, 'mcp.json')); }
+  catch { console.error('Invalid private mcp.json; configured MCP tools are disabled.'); }
+  const configured = await createConfiguredMcpTools({ servers: servers.filter(s => s.adapter === 'standard' && s.enabled),
+    env: process.env, record, onUnavailable: name => console.error(`Configured MCP unavailable: ${name}`) });
+  tools.push(...configured);
+  const bot = new Bot(token);
+  const gmailEntry = selectGmailEntry(servers, process.env.JARVIS_GMAIL);
+  const lane = gmailEntry ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
+  const buttons = gmailEntry ? createGmailButtons({ bot, ownerId: owner, record }) : undefined;
+  tools.push(...createConfiguredGmailTools(gmailEntry, { dir: join(dir, 'gmail'), record,
+    ask: req => lane.waitForTap(() => buttons.ask(req)) }));
+  const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, sessionManager, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
+  const unsubscribe = subscribeSessionTrace(session, record);
+  await record({ type: 'session.start', role: 'system', provider: session.model.provider, model: session.model.id,
+    thinkingLevel: session.thinkingLevel, activeTools: session.getActiveToolNames(),
+    deferredCatalog: tools.filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: session.systemPrompt });
+  console.log(`Session trace: ${sessionId}`);
+  console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);
+  const restore = createRecentChatRestore({ root: traceDir, ownerId: owner, session, limit, record });
+  attachOwnerChat(bot, owner, session, { record, lane, restore });
+  attachStartupNotice(bot, owner, session, record);
+  bot.catch(() => console.error('Telegram update failed; message and credentials omitted.'));
+  const stop = () => { buttons?.close(); if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };
+  process.once('SIGINT', stop); process.once('SIGTERM', stop);
+  try {
+    await bot.start({ allowed_updates: gmailEntry ? ['message', 'callback_query'] : ['message'], onStart: () => console.log('JARVIS v1 is polling for owner DMs.') });
+  } finally {
+    buttons?.close();
+    if (lane) { await session.abort().catch(() => {}); await lane.drain(); }
+    unsubscribe(); session.dispose(); await modelRuntime.settleCredentialWrites();
+    await record({ type: 'session.end', role: 'system' });
+    await trace.flush();
+    process.off('SIGINT', stop); process.off('SIGTERM', stop);
+  }
+  return 0;
+}
+
+try { process.exitCode = await main(); }
+catch { console.error('Chat startup or polling failed. Check network, bot token, and competing pollers.'); process.exitCode = 1; }

@@ -1,7 +1,6 @@
 # Persistent memory and integrations that just work
 
-**Status:** plan — not implementation. This doc is the brief for the
-implementation PRs that follow it. It states what JARVIS should do, how good
+**Status:** original planning brief, not an inventory of the v1 runtime. The baseline in §1 describes v0. For the current v1 memory design and build order, start with [Conversation memory](memory.md); for available integrations, see [setup](setup.md). It states what JARVIS should do, how good
 systems do it today, and the flows the work must produce. It deliberately does
 not pin down architecture: the implementing model chooses the design, as long
 as the flows and the acceptance criteria in §6 hold.
