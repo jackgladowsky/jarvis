@@ -40,7 +40,7 @@ async function json(req) {
 }
 
 export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, run, ready = () => true }) {
-  const index = await readFile(join(dist, 'index.html'));
+  const indexPath = join(dist, 'index.html');
   const secret = tailscaleLogin ? undefined : digest(passcode);
   const sessions = new Map();
   const cookieHeader = (token, duration) => `${cookie}=${token}; Path=${api}; HttpOnly; SameSite=Strict; Max-Age=${duration}${origin.startsWith('https:') ? '; Secure' : ''}`;
@@ -66,7 +66,11 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
     const { url, method } = req;
     if (method === 'GET') {
       if (url === '/' || url === '/jarvis') return res.writeHead(302, { Location: base }).end();
-      if (url === base) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(index);
+      if (url === base) {
+        // The deployer installs immutable assets first, then renames this entrypoint.
+        const index = await readFile(indexPath);
+        return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(index);
+      }
       const asset = /^\/jarvis\/assets\/([\w-]+\.(js|css|svg))$/.exec(url);
       if (asset) {
         const data = await readFile(join(dist, 'assets', asset[1])).catch(error => { if (error.code !== 'ENOENT') throw error; });

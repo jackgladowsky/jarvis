@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -74,6 +74,10 @@ test('owner login, CSRF protection, private history, streaming, busy response an
   assert.equal(stream.headers.get('content-type'), 'text/event-stream');
   const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
   assert.match((await reader.read()).value, /event: snapshot\ndata: .*owner-only message/);
+  // A UI release is visible on refresh without disconnecting an authenticated stream.
+  await writeFile(join(dist, 'index.next'), 'new fixture app');
+  await rename(join(dist, 'index.next'), join(dist, 'index.html'));
+  assert.equal(await (await fetch(base)).text(), 'new fixture app');
   notify({ id: 11, surface: 'telegram', text: 'new row' });
   assert.match((await reader.read()).value, /event: row\ndata: .*new row/);
   assert.equal((await post('logout', {}, headers)).status, 200);
