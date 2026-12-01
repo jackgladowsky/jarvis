@@ -14,11 +14,17 @@ export function openSharedChat(path) {
     const recent = db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?');
     const newer = db.prepare('SELECT * FROM messages WHERE id > ? AND surface != ? ORDER BY id DESC LIMIT ?');
     const high = db.prepare('SELECT max(id) AS id FROM messages');
+    const listeners = new Set();
     function append({ surface, role, text, runId, time = new Date().toISOString() }) {
-      return insert.get(surface, role, redactTraceText(text), time, runId);
+      const message = insert.get(surface, role, redactTraceText(text), time, runId);
+      for (const notify of listeners) {
+        try { notify(message); } catch { /* Observers cannot undo a stored message. */ }
+      }
+      return message;
     }
     return {
       append,
+      subscribe(notify) { listeners.add(notify); return () => listeners.delete(notify); },
       async seed(read) {
         if (high.get().id !== null) return;
         const messages = await read();

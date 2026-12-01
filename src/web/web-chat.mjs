@@ -74,7 +74,7 @@ export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, mode
       if (incomplete) console.error('Some previous Telegram history could not be imported.');
       return messages;
     }).catch(() => console.error('Previous Telegram history could not be imported.'));
-    server = await createWebServer({ ...settings, dist, history: history.recent, ready: () => ready,
+    server = await createWebServer({ ...settings, dist, history: history.recent, subscribe: history.subscribe, ready: () => ready,
       run: webTurn({ lane, session, append: history.append, sync: history.sync('web', session, limit, record), record,
         mirror: createWebMirror({ api, owner, botId, record }) }) });
     await new Promise((resolve, reject) => {

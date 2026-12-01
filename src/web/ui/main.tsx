@@ -44,9 +44,11 @@ function App() {
   const [passcode, setPasscode] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [reply, setReply] = useState('');
+  const [answered, setAnswered] = useState(false);
   const [error, setError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const streaming = useRef(false);
@@ -62,12 +64,27 @@ function App() {
   function connect() { void load().catch(() => setView('unavailable')); }
   useEffect(connect, []);
   useEffect(() => {
-    if (view !== 'chat') return;
-    const refresh = () => { if (!streaming.current && document.visibilityState === 'visible') void load().catch(() => {}); };
-    const timer = window.setInterval(refresh, 15_000);
-    window.addEventListener('focus', refresh);
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };
-  }, [view]);
+    if (view !== 'chat' || busy) return;
+    let active = true;
+    const events = new EventSource('./api/events');
+    const lock = () => { if (active) { events.close(); setMessages([]); setView('locked'); } };
+    events.addEventListener('snapshot', e => {
+      if (!active || streaming.current) return;
+      setMessages(JSON.parse(e.data)); setLive(true);
+    });
+    events.addEventListener('row', e => {
+      if (!active || streaming.current) return;
+      const message: Message = JSON.parse(e.data);
+      setMessages(old => old.some(m => m.id === message.id) ? old : [...old, message].slice(-100));
+    });
+    events.addEventListener('locked', lock);
+    events.onerror = () => {
+      setLive(false);
+      // EventSource doesn't expose status (and stops retrying after a 401).
+      if (active) void request('history').then(r => { if (r.status === 401) lock(); }).catch(() => {});
+    };
+    return () => { active = false; events.close(); setLive(false); };
+  }, [view, busy]);
   useEffect(() => { if (pin.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [messages, pending, reply, view]);
   useEffect(() => {
     if (!composer.current) return;
@@ -91,7 +108,7 @@ function App() {
     const text = draft.trim();
     if (!text || streaming.current) return;
     streaming.current = true; setBusy(true); pin.current = true;
-    setDraft(''); setPending(text); setReply(''); setError('');
+    setDraft(''); setPending(text); setReply(''); setAnswered(false); setError('');
     let accepted = false, completed = false;
     try {
       const res = await request('chat', { text });
@@ -110,7 +127,7 @@ function App() {
             const item = JSON.parse(line) as StreamEvent;
             if (item.type === 'accepted') { setPending(null); remember(item.message); accepted = true; }
             else if (item.type === 'delta') setReply(old => old + item.text);
-            else if (item.type === 'done') { remember(item.message); setReply(''); completed = true; }
+            else if (item.type === 'done') { remember(item.message); setReply(''); setAnswered(true); completed = true; }
             else if (item.type === 'warning') setError(item.error);
             else if (item.type === 'error') throw new Error(item.error);
           }
@@ -141,13 +158,13 @@ function App() {
           <div className="thread-label">SHARED CONVERSATION</div>
           {messages.map(m => <article key={m.id} className={`message ${m.role}`}>{m.role === 'assistant' && <Mark />}<div className="message-main"><div className="byline">{m.role === 'assistant' ? 'JARVIS' : 'You'}{m.surface === 'telegram' && <span> · Telegram</span>}</div><div className="message-text">{m.role === 'assistant' ? <RichText text={m.text} /> : m.text}</div></div></article>)}
           {pending !== null && <article className="message user"><div className="message-main"><div className="byline">You</div><div className="message-text">{pending}</div></div></article>}
-          {busy && <article className="message assistant"><Mark /><div className="message-main"><div className="byline">JARVIS</div>{reply ? <div className="message-text streaming">{reply}</div> : <div className="waiting" role="status"><span />{pending !== null ? 'Connecting…' : 'Thinking…'}</div>}</div></article>}
+          {busy && !answered && <article className="message assistant"><Mark /><div className="message-main"><div className="byline">JARVIS</div>{reply ? <div className="message-text streaming">{reply}</div> : <div className="waiting" role="status"><span />{pending !== null ? 'Connecting…' : 'Thinking…'}</div>}</div></article>}
         </div>}
       </div>
       <div className="dock">{error && <p className="error" role="alert">{error}</p>}<form className="composer" onSubmit={send}><textarea ref={composer} aria-label="Message JARVIS" placeholder="Message JARVIS…" rows={1} maxLength={4000} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => {
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
       }} /><button className="send" type="submit" aria-label="Send message" disabled={busy || !draft.trim()}><Icon name="send" /></button></form>
-        <div className="hint"><span><i /> Synced with Telegram</span><span>Enter to send <b>·</b> Shift + Enter for a new line</span></div>
+        <div className="hint"><span><i /> {busy ? 'Sharing this turn' : live ? 'Live conversation' : 'Connecting to live updates…'}</span><span>Enter to send <b>·</b> Shift + Enter for a new line</span></div>
       </div>
     </main>}
   </div>;

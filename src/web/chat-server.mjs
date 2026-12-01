@@ -34,7 +34,7 @@ async function json(req) {
   catch { throw new BadRequest('Invalid JSON.'); }
 }
 
-export async function createWebServer({ origin, passcode, dist, history, run, ready = () => true }) {
+export async function createWebServer({ origin, passcode, dist, history, subscribe, run, ready = () => true }) {
   const index = await readFile(join(dist, 'index.html'));
   const secret = digest(passcode);
   const sessions = new Map();
@@ -92,6 +92,22 @@ export async function createWebServer({ origin, passcode, dist, history, run, re
       sessions.delete(token);
       res.setHeader('Set-Cookie', cookieHeader('', 0));
       return send(res, 200, { ok: true });
+    }
+    if (method === 'GET' && url === `${api}events` && subscribe) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
+      const write = frame => {
+        if (res.destroyed || res.writableEnded) return;
+        if (!((sessions.get(token) ?? 0) > Date.now())) { res.end('event: locked\ndata: {}\n\n'); return; }
+        if (res.writableLength > 256_000) { res.destroy(); return; }
+        res.write(frame);
+      };
+      // Subscribe and snapshot synchronously, so reconnect never misses the
+      // transition between catch-up and the next committed message.
+      const off = subscribe(message => write(`event: row\ndata: ${JSON.stringify(message)}\n\n`));
+      const timer = setInterval(() => write(': heartbeat\n\n'), 15_000).unref();
+      res.once('close', () => { off(); clearInterval(timer); });
+      write(`event: snapshot\ndata: ${JSON.stringify(history())}\n\n`);
+      return;
     }
     if (method === 'GET' && url === `${api}history`) return send(res, 200, { messages: history() });
     if (method !== 'POST' || url !== `${api}chat`) return send(res, 404, { error: 'Not found.' });

@@ -22,9 +22,9 @@ test('owner login, CSRF protection, private history, streaming, busy response an
   const dist = await mkdtemp(join(tmpdir(), 'jarvis-web-http-'));
   await writeFile(join(dist, 'index.html'), 'fixture app');
   const seen = [];
-  let isReady = false;
+  let isReady = false, notify;
   const server = await createWebServer({ origin, passcode, dist, ready: () => isReady,
-    history: () => [{ text: 'owner-only message' }], async run(text, emit) {
+    history: () => [{ text: 'owner-only message' }], subscribe(fn) { notify = fn; return () => { notify = undefined; }; }, async run(text, emit) {
       seen.push(text);
       if (text === 'busy') return false;
       emit('accepted', { message: { text } });
@@ -43,6 +43,7 @@ test('owner login, CSRF protection, private history, streaming, busy response an
   assert.equal(await shell.text(), 'fixture app');
   assert.match(shell.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal((await api('history')).status, 401);
+  assert.equal((await api('events')).status, 401);
   assert.equal((await post('chat', { text: 'unsigned' })).status, 401);
   assert.equal((await post('login', { passcode }, { origin: 'https://other.example' })).status, 403);
   assert.equal((await post('login', { passcode }, { 'sec-fetch-site': 'same-site' })).status, 403);
@@ -69,6 +70,16 @@ test('owner login, CSRF protection, private history, streaming, busy response an
     { type: 'accepted', message: { text: 'Hi' } }, { type: 'delta', text: 'Hello' }, { type: 'done', message: { text: 'Hello' } },
   ]);
   assert.deepEqual(seen, ['busy', 'Hi']);
+  const stream = await api('events', { headers, signal: AbortSignal.timeout(3000) });
+  assert.equal(stream.headers.get('content-type'), 'text/event-stream');
+  const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+  assert.match((await reader.read()).value, /event: snapshot\ndata: .*owner-only message/);
+  notify({ id: 11, surface: 'telegram', text: 'new row' });
+  assert.match((await reader.read()).value, /event: row\ndata: .*new row/);
   assert.equal((await post('logout', {}, headers)).status, 200);
+  notify({ id: 12, text: 'must not leak after logout' });
+  assert.equal((await reader.read()).value, 'event: locked\ndata: {}\n\n');
+  assert.equal((await reader.read()).done, true);
+  assert.equal(notify, undefined);
   assert.equal((await api('history', { headers })).status, 401);
 });
