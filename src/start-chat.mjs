@@ -7,6 +7,7 @@ import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { createRecentChatRestore, restoreLimit } from './memory/recent-chat.mjs';
 import { createOwnerNotes } from './memory/owner-notes.mjs';
 import { createSearchMemory } from './memory/search-memory.mjs';
+import { createOwnerSkills } from './skills/owner-skills.mjs';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram/telegram-chat.mjs';
 import { attachStartupNotice, greeting } from './telegram/startup-notice.mjs';
@@ -92,6 +93,8 @@ async function main() {
     tools.push(...createGoogleTools(entry, { dir: join(dir, p.store ?? p.id), clientDir: join(dir, p.clientStore ?? p.id), record,
       ask: req => standalone ? approvals.ask(req) : lane.waitForTap(() => buttons.ask(req)) }));
   }
+  const skills = process.env.JARVIS_SKILLS === 'off' ? undefined : createOwnerSkills({ dir, ownerId: owner, record });
+  if (skills) tools.push(...skills.tools);
   if (process.env.JARVIS_SEARCH_MEMORY !== 'off') {
     memory = createSearchMemory({ dir, ownerId: owner, sessionId, record,
       ...(standalone && { webRecall: after => web.history.webRecall(after) }) });
@@ -127,7 +130,7 @@ async function main() {
       await stopped.promise;
     } finally {
       process.off('SIGINT', stop); process.off('SIGTERM', stop);
-      approvals.close(); web?.stop(); await lane.drain(); await memory?.close(); await web?.close();
+      approvals.close(); web?.stop(); await lane.drain(); await memory?.close(); await skills?.close(); await web?.close();
       unsubscribe(); session.dispose(); await modelRuntime.settleCredentialWrites();
       await record({ type: 'session.end', role: 'system', surface: 'web' }); await trace.flush();
       await archiveSession(join(traceDir, sessionId)).catch(() => console.error('Web trace archival incomplete.'));
@@ -158,7 +161,7 @@ async function main() {
     web?.stop();
     if (lane) { await session.abort().catch(() => {}); await lane.drain(); }
     await web?.close().catch(() => console.error('Private web chat shutdown was incomplete.'));
-    await memory?.close();
+    await memory?.close(); await skills?.close();
     unsubscribe(); session.dispose(); await modelRuntime.settleCredentialWrites();
     await record({ type: 'session.end', role: 'system' });
     await trace.flush();
