@@ -84,9 +84,9 @@ async function main() {
       const { startWebChat } = await import('./web/web-chat.mjs');
       web = await startWebChat({ dir, owner, botId: bot.botInfo.id, api: bot.api, cwd, agentDir, modelRuntime, model,
         thinkingLevel: process.env.JARVIS_THINKING_LEVEL, traceDir, lane, limit, settings });
-      console.log('Private web chat listening on loopback port 18765.');
+      console.log(settings.tailscaleLogin ? 'Private web chat listening on owner-only socket for Tailscale Serve.' : 'Private web chat listening on loopback port 18765.');
     }
-  } catch { console.error('Private web chat unavailable. Check web settings, the frontend build and port 18765. Continuing with Telegram.'); }
+  } catch { console.error('Private web chat unavailable. Check web settings, the frontend build and listener. Continuing with Telegram.'); }
   const restore = createRecentChatRestore({ root: traceDir, ownerId: owner, session, limit, record });
   attachOwnerChat(bot, owner, session, { record, lane, append: web?.history.append,
     restore: web ? web.history.sync('telegram', session, limit, record, restore) : restore });

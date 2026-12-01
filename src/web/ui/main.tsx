@@ -38,7 +38,8 @@ async function requireOk(res: Response) {
 }
 
 function App() {
-  const [view, setView] = useState<'loading' | 'locked' | 'chat' | 'unavailable'>('loading');
+  const [view, setView] = useState<'loading' | 'locked' | 'chat' | 'unavailable' | 'denied'>('loading');
+  const [tailnet, setTailnet] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [passcode, setPasscode] = useState('');
@@ -57,7 +58,9 @@ function App() {
   async function load() {
     const res = await request('history');
     if (res.status === 401) { setMessages([]); setView('locked'); return; }
+    if (res.status === 403) { setMessages([]); setView('denied'); return; }
     const result = await (await requireOk(res)).json();
+    setTailnet(result.auth === 'tailscale');
     if (!streaming.current) setMessages(result.messages);
     setView('chat');
   }
@@ -81,7 +84,7 @@ function App() {
     events.onerror = () => {
       setLive(false);
       // EventSource doesn't expose status (and stops retrying after a 401).
-      if (active) void request('history').then(r => { if (r.status === 401) lock(); }).catch(() => {});
+      if (active) void request('history').then(r => { if (!active) return; if (r.status === 401) lock(); else if (r.status === 403) { events.close(); setMessages([]); setView('denied'); } }).catch(() => {});
     };
     return () => { active = false; events.close(); setLive(false); };
   }, [view, busy]);
@@ -113,6 +116,7 @@ function App() {
     try {
       const res = await request('chat', { text });
       if (res.status === 401) { setMessages([]); setView('locked'); throw new Error('Your session expired. Sign in to continue.'); }
+      if (res.status === 403) { setMessages([]); setView('denied'); throw new Error('Owner access required.'); }
       const reader = (await requireOk(res)).body?.pipeThrough(new TextDecoderStream()).getReader();
       if (!reader) throw new Error('No response from JARVIS.');
       let buffer = '';
@@ -143,8 +147,9 @@ function App() {
   const empty = !messages.length && pending === null;
   return <div className="workspace">
     <header className="top"><div className="brand"><Mark /><div><strong>JARVIS</strong><span>Private workspace</span></div></div>
-      <div className="top-right"><span className="private"><Icon name="lock" /> Private</span>{view === 'chat' && <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" disabled={busy} onClick={() => void logout()}><Icon name="logout" /></button>}</div></header>
+      <div className="top-right"><span className="private"><Icon name="lock" /> {view === 'chat' && tailnet ? 'Tailscale' : 'Private'}</span>{view === 'chat' && !tailnet && <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" disabled={busy} onClick={() => void logout()}><Icon name="logout" /></button>}</div></header>
     {view === 'loading' && <main className="center"><p role="status">Connecting to JARVIS…</p></main>}
+    {view === 'denied' && <main className="center"><p>Connect with your owner Tailscale account and open the private workspace URL.</p><button className="primary" onClick={connect}>Try again</button></main>}
     {view === 'unavailable' && <main className="center"><p>Couldn’t connect to JARVIS.</p><button className="primary" onClick={connect}>Retry connection</button></main>}
     {view === 'locked' && <main className="center"><form className="signin" onSubmit={login}><Mark large /><div className="eyebrow">OWNER ACCESS</div><h1>Welcome back.</h1><p>Enter your private workspace passcode.</p>
       <label htmlFor="passcode">Passcode</label><input autoFocus id="passcode" type="password" value={passcode} onChange={e => setPasscode(e.target.value)} autoComplete="current-password" required />

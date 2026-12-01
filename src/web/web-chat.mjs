@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, realpath } from 'node:fs/promises';
+import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answer } from '../chat-answer.mjs';
@@ -82,9 +82,16 @@ export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, mode
     server = await createWebServer({ ...settings, dist, history: history.recent, subscribe: history.subscribe, ready: () => ready,
       run: webTurn({ lane, session, append: history.append, sync: history.sync('web', session, limit, record), record,
         mirror: createWebMirror({ api, owner, botId, record }) }) });
+    let listen = { host: '127.0.0.1', port: 18765 };
+    if (settings.tailscaleLogin) {
+      // Only tailscaled (root) and the service owner may reach this listener.
+      const parent = await lstat(dir);
+      if (!parent.isDirectory() || parent.uid !== process.getuid() || (parent.mode & 0o077)) throw new Error('Private socket directory required');
+      listen = { path: join(dir, 'web.sock') };
+    }
     await new Promise((resolve, reject) => {
       server.once('error', reject);
-      server.listen(18765, '127.0.0.1', () => { server.off('error', reject); resolve(); });
+      server.listen(listen, () => { server.off('error', reject); resolve(); });
     });
     server.on('error', () => console.error('JARVIS web listener reported an error.'));
     return { record, history,

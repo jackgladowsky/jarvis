@@ -14,8 +14,13 @@ export function webSettings(env) {
   if (!env.JARVIS_WEB_ORIGIN) return undefined;
   const origin = new URL(env.JARVIS_WEB_ORIGIN);
   const passcode = env.JARVIS_WEB_PASSCODE;
-  if (origin.origin !== env.JARVIS_WEB_ORIGIN || (origin.protocol !== 'https:' && origin.origin !== 'http://127.0.0.1:18765') ||
-      !/^[a-f0-9]{48,128}$/.test(passcode ?? '')) throw new Error('Invalid private web settings');
+  if (origin.origin !== env.JARVIS_WEB_ORIGIN || (origin.protocol !== 'https:' && origin.origin !== 'http://127.0.0.1:18765')) throw new Error('Invalid private web origin');
+  if (env.JARVIS_WEB_TAILSCALE_LOGIN !== undefined) {
+    const tailscaleLogin = env.JARVIS_WEB_TAILSCALE_LOGIN;
+    if (origin.protocol !== 'https:' || !/^[a-z0-9][a-z0-9@.+_-]{0,253}$/i.test(tailscaleLogin)) throw new Error('Expected exact Tailscale owner login');
+    return { origin: origin.origin, tailscaleLogin };
+  }
+  if (!/^[a-f0-9]{48,128}$/.test(passcode ?? '')) throw new Error('Invalid private web passcode');
   return { origin: origin.origin, passcode };
 }
 
@@ -34,9 +39,9 @@ async function json(req) {
   catch { throw new BadRequest('Invalid JSON.'); }
 }
 
-export async function createWebServer({ origin, passcode, dist, history, subscribe, run, ready = () => true }) {
+export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, run, ready = () => true }) {
   const index = await readFile(join(dist, 'index.html'));
-  const secret = digest(passcode);
+  const secret = tailscaleLogin ? undefined : digest(passcode);
   const sessions = new Map();
   const cookieHeader = (token, duration) => `${cookie}=${token}; Path=${api}; HttpOnly; SameSite=Strict; Max-Age=${duration}${origin.startsWith('https:') ? '; Secure' : ''}`;
   let windowStart = 0, attempts = 0;
@@ -72,7 +77,13 @@ export async function createWebServer({ origin, passcode, dist, history, subscri
     if ((req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
         (method === 'POST' && req.headers.origin !== origin)) return send(res, 403, { error: 'Open JARVIS from its private URL.' });
     const now = Date.now();
-    if (method === 'POST' && url === `${api}login`) {
+    // Serve strips client identity headers and injects the authenticated login.
+    // Never trust that header on a TCP listener (including loopback).
+    if (tailscaleLogin && (typeof server.address() !== 'string' ||
+        req.headersDistinct['tailscale-user-login']?.length !== 1 || req.headers['tailscale-user-login'] !== tailscaleLogin)) {
+      return send(res, 403, { error: 'Connect with the owner’s Tailscale account.' });
+    }
+    if (!tailscaleLogin && method === 'POST' && url === `${api}login`) {
       if (now - windowStart >= 60_000) { attempts = 0; windowStart = now; }
       if (attempts >= 8) return send(res, 429, { error: 'Too many attempts. Try again in a minute.' });
       attempts++;
@@ -87,8 +98,9 @@ export async function createWebServer({ origin, passcode, dist, history, subscri
       return send(res, 200, { ok: true });
     }
     const token = (req.headers.cookie ?? '').split(';').map(c => c.trim()).find(c => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
-    if (!((sessions.get(token) ?? 0) > now)) return send(res, 401, { error: 'Sign in to continue.' });
-    if (method === 'POST' && url === `${api}logout`) {
+    const authorized = () => Boolean(tailscaleLogin) || (sessions.get(token) ?? 0) > Date.now();
+    if (!authorized()) return send(res, 401, { error: 'Sign in to continue.' });
+    if (!tailscaleLogin && method === 'POST' && url === `${api}logout`) {
       sessions.delete(token);
       res.setHeader('Set-Cookie', cookieHeader('', 0));
       return send(res, 200, { ok: true });
@@ -97,7 +109,7 @@ export async function createWebServer({ origin, passcode, dist, history, subscri
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
       const write = frame => {
         if (res.destroyed || res.writableEnded) return;
-        if (!((sessions.get(token) ?? 0) > Date.now())) { res.end('event: locked\ndata: {}\n\n'); return; }
+        if (!authorized()) { res.end('event: locked\ndata: {}\n\n'); return; }
         if (res.writableLength > 256_000) { res.destroy(); return; }
         res.write(frame);
       };
@@ -109,7 +121,7 @@ export async function createWebServer({ origin, passcode, dist, history, subscri
       write(`event: snapshot\ndata: ${JSON.stringify(history())}\n\n`);
       return;
     }
-    if (method === 'GET' && url === `${api}history`) return send(res, 200, { messages: history() });
+    if (method === 'GET' && url === `${api}history`) return send(res, 200, { messages: history(), ...(tailscaleLogin && { auth: 'tailscale' }) });
     if (method !== 'POST' || url !== `${api}chat`) return send(res, 404, { error: 'Not found.' });
     if (!ready()) return send(res, 503, { error: 'JARVIS is starting up. Try again in a moment.' });
     const value = (await json(req))?.text;
