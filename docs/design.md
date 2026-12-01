@@ -13,6 +13,8 @@ Chat, reviews, and delegated work use one agent type. An assignment defines the 
 
 Starting limits (configurable): root at depth 0, maximum depth 3; 3 lifetime children per run; 8 total descendants per root; 4 concurrent execution slots globally, with 1 reserved for interactive work. Waiting parents release their slot. A future scheduled check is a durable follow-up, not a sleeping child; on wake it gets a fresh run linked to the originating decision and subject to current permissions.
 
+See [Background work in JARVIS](subagents.md) for the proposed worker handoff, scheduling, status updates, and rules for overlapping work.
+
 ## Continuity across chat and scheduled work
 
 A follow-up gets a focused working context, not a private history. At wake time it gets the relevant current conversation, corrections, and linked evidence from the same durable history as chat, rather than only a snapshot from when it was scheduled. Shared history does not grant extra tool permissions.

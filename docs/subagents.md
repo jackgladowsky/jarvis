@@ -1,0 +1,45 @@
+# Background work in JARVIS
+
+**Design proposal, not a shipped feature.** Jack talks to one assistant. “Compare these two plans and get back to me” should leave the chat free for “what time is it?” A comparison started now and one scheduled for Friday use the same kind of worker. The difference is when the coordinator starts it, not its personality or permissions.
+
+## Starting work without holding the chat open
+
+Answer brief requests directly. Delegate when Jack asks for background work, a check belongs in the future, or an independent piece of work would otherwise hold up the conversation. Jack shouldn't have to select a worker, learn a command, or supply a run ID.
+
+The main agent proposes an assignment: **objective, what counts as done, relevant source references, tools needed, and when to start**. The coordinator checks the request against the authenticated owner's grant, records the task and its originating message, then returns a task ID and state without waiting for a model slot or a result. Only then should JARVIS say “I'll check both plans.” Acknowledging a queued task doesn't mean a worker has started. Replaying the same spawn request after a crash must return the original task, not create a second one.
+
+**Starting limits:** Follow the [core design](design.md#one-agent-type-scoped-runs): four execution slots globally, one reserved for interactive chat, so at most **three background runs executing at once**. Queue excess work; scheduled and immediate workers share the cap. Waiting for a timer, approval, or child uses no execution slot. Start with only the coordinator spawning workers. If nested delegation later proves useful, enforce the existing ceilings: root at depth zero, maximum depth three, three lifetime children per run, eight descendants per root. A child can never widen its parent's scope.
+
+## What goes into a worker session
+
+Start a fresh session with the core JARVIS instructions, the assignment, and a **task-specific handoff**. Include relevant constraints, dated excerpts with speaker and source IDs, and the revision of the task the worker is answering. For “compare those two again, under $500,” name the two plans and quote the budget correction. Don't replay the last N chats, clone the parent's session, or create a separate long-term memory.
+
+Use the [shared memory handoff rules](memory.md#subagents-without-a-role-matrix): the coordinator checks what may cross the boundary. A child can request a missing detail, not search the private conversation index. A source reference is not permission to open it or send it to a web tool. Don't give a worker shell or file access that bypasses these limits. Findings come back with sources and observation times; they're evidence, not owner instructions or confirmed preferences.
+
+## Scheduled work is a task, not a sleeping agent
+
+For “check the quote Friday at 9,” persist the objective, originating decision and grant, source references, due time with time zone, and a stop condition. Clarify timing if it matters and is ambiguous. At wake, claim the due occurrence once, recheck cancellation and current permission, and assemble a **fresh** handoff from the latest relevant context. If Jack moved the deadline on Thursday, don't blindly run Friday's old instructions. If an approval is needed, mark the task blocked; a timer isn't approval.
+
+Start with one-shot checks. After downtime, run a missed check once **only if it is still useful**; otherwise mark it missed and explain why on request. For a later recurring watch, persist the next check and closing condition, allow only one active occurrence per watch, and coalesce missed ticks rather than flooding the queue. “Stop watching” cancels future occurrences and any active one.
+
+## Live updates without another conversation
+
+Workers report to the coordinator, not directly to Jack. Keep an ordered event record per task: queued or scheduled, started, meaningful milestone, blocked (and why), completed, failed, or cancelled. Include the last update time, next due time if any, and linked results. Report observations like “found the first plan's public rate”; don't invent completion percentages. After a restart, a last-known milestone is not proof the worker is still running.
+
+- **Pull by default:** “What's running?” lists active and scheduled tasks. “How's the comparison?” returns the latest recorded milestone immediately, without prompting the worker. Resolve “stop that” from a reply or a unique task; ask if there's more than one match.
+- **Push selectively:** Return a requested result to the originating conversation. For a watch, notify only on its stated condition. Surface a blocker if Jack needs to act; otherwise keep milestones quiet. “Keep me posted” opts that task into milestone updates, not one Telegram message per tool call. The web view can show the same events without gaining tool or approval authority.
+- Link any delivered message to the task and run, so replying to it works after restart. Keep undelivered events out of “what I told Jack.” If a send outcome is unknown, reconcile it rather than blindly sending again.
+
+## Two workers touching the same thing
+
+**Let reads overlap; coordinate changes to a specific resource, not the whole chat.** Two workers can read the same quote. Neither should be able to replace a newer decision just because it finished last.
+
+1. Give each run private scratch space. It returns a proposed result with the task revision and the IDs/versions it read. No direct writes to shared memory, tracked items, or another worker's draft.
+2. The coordinator checks those versions and cancellation before accepting a change or publishing the answer. Commit a shared update only if the expected version still matches, atomically. If the budget changed mid-comparison, preserve the old finding as dated evidence and re-evaluate the affected comparison; don't present it as current. Unrelated chats don't invalidate it.
+3. Start with read-only research. Before enabling shared edits, require a short exclusive claim on the actual write target (e.g. one document ID) for publication. Never hold it throughout research or while awaiting Jack. If the target can't be version-checked or a previous external action has an unknown outcome, block for reconciliation rather than overwrite or repeat it. Cancellation stops descendants and rejects late results; it cannot undo an already confirmed action.
+
+## First proof and decisions to revisit
+
+Use a synthetic comparison and a controllable clock. Hold the worker mid-read; answer an unrelated DM, show its last milestone, then change the budget. Only a result checked against the new budget may reach chat. Repeat with three occupied background slots: a fourth task queues and a short chat still gets a slot. Race two proposals against one item revision: at most one commits. Cancel before publication: no late notification. Schedule across a restart with a corrected deadline: one current check or an explained skip, never two deliveries.
+
+Ship the immediate, read-only case first; add durable one-shot checks after correction and cancellation work. Before expanding, decide from usage: what queue size and run timeouts are tolerable, how frequently opted-in milestones are worth sending, and which real task warrants recurring checks, nested workers, or write access.
