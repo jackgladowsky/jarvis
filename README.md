@@ -1,6 +1,6 @@
 # JARVIS
 
-JARVIS is Jack’s private assistant on Telegram and, when enabled, [the web](docs/setup.md#host-private-web-chat). Both interfaces share conversation text. Telegram can inspect the host, search the public web, and read Gmail through approved MCP tools. Web chat starts without tools. JARVIS keeps a local trace of its runs and restores recent chat text after restarts, not old tool runs or approvals.
+JARVIS is Jack’s private [web workspace](docs/setup.md#standalone-owner-workspace). In standalone mode the verified owner can use the configured host, search, memory and read-only Gmail tools, including in-chat approvals. No bot token or Telegram connection is required. The legacy Telegram transport with a tool-free web mirror is still available for rollback. JARVIS keeps a local trace of its runs and restores recent chat text after restarts, not old tool runs or approvals.
 
 ## Run the tests
 
@@ -18,7 +18,7 @@ The suite runs offline without a bot token or OAuth grant. To try chat, follow t
 | Path | Contents |
 | --- | --- |
 | [`SOUL.md`](SOUL.md) | JARVIS’s voice and working style, read once per Pi session as part of the system prompt. Edit it and coordinate a restart to apply; it does not grant tool permissions. |
-| `~/.jarvis/MEMORY.md` (private, optional) | Jack’s curated facts, decisions and preferences. Read fresh on verified Telegram turns; see [owner notes](docs/memory.md#owner-notes-memorymd). |
+| `~/.jarvis/MEMORY.md` (private, optional) | Jack’s curated facts, decisions and preferences. Read fresh on verified owner turns; see [owner notes](docs/memory.md#owner-notes-memorymd). |
 | `src/` | App entrypoints, Pi session, native tools, and owner-turn checks. Telegram starts at `src/start-chat.mjs`. |
 | `src/telegram/` | Owner chat, formatting, startup messages, and approval buttons. |
 | `src/web/` | Private HTTP chat and the React/TypeScript workspace. Preview build: `pnpm web:build`. Publish UI only: `pnpm web:deploy`. |
