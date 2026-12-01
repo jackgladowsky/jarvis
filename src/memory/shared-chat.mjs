@@ -21,10 +21,11 @@ export function openSharedChat(path) {
     const high = db.prepare('SELECT max(id) AS id FROM messages');
     const listeners = new Set();
     function append({ surface, role, text, runId, activity, time = new Date().toISOString() }) {
-      const message = insert.get(surface, role, redactTraceText(text), time, runId);
+      const message = { ...insert.get(surface, role, redactTraceText(text), time, runId) };
       if (role === 'assistant' && activity) {
-        saveActivity.run(runId, JSON.stringify(activity));
-        message.activity = activity;
+        // Losing optional metadata must not lose the transcript notification.
+        try { saveActivity.run(runId, JSON.stringify(activity)); message.activity = activity; }
+        catch { console.error('Reply activity was not stored.'); }
       }
       for (const notify of listeners) {
         try { notify(message); } catch { /* Observers cannot undo a stored message. */ }
