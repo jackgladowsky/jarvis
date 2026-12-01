@@ -15,6 +15,7 @@ import { createConfiguredMcpTools } from './mcp/configured-mcp.mjs';
 import { createConfiguredGmailTools, selectGmailEntry } from './mcp/configured-gmail.mjs';
 import { createGmailButtons } from './telegram/gmail-buttons.mjs';
 import { createApprovalLane } from './telegram/approval-lane.mjs';
+import { archiveSession } from './trace/archive-session.mjs';
 import { createSessionTrace } from './trace/session-trace.mjs';
 import { instrumentModelRuntime, subscribeSessionTrace } from './trace/model-trace.mjs';
 import { webSettings } from './web/chat-server.mjs';
@@ -116,6 +117,7 @@ async function main() {
     unsubscribe(); session.dispose(); await modelRuntime.settleCredentialWrites();
     await record({ type: 'session.end', role: 'system' });
     await trace.flush();
+    await archiveSession(join(traceDir, sessionId)).catch(() => console.error('Telegram trace archival incomplete.'));
     process.off('SIGINT', stop); process.off('SIGTERM', stop);
   }
   return 0;

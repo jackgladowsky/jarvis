@@ -1,8 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { mkdir, open, rename, unlink } from 'node:fs/promises';
+import { lstat, mkdir, rename, unlink } from 'node:fs/promises';
+import { gunzip } from 'node:zlib';
 import { join, resolve } from 'node:path';
-import { types } from 'node:util';
+import { promisify, types } from 'node:util';
+import { checkDirectory, privateFile, openTraceFile, traceStream } from './trace-files.mjs';
+
+const inflate = promisify(gunzip);
 
 const REDACTED = '[REDACTED]';
 const PRIVATE = '[OMITTED: provider-private reasoning]';
@@ -186,19 +190,6 @@ function inferRole(tag, event) {
   return typeof nested === 'string' && nested ? nested : 'system';
 }
 
-const noFollow = constants.O_NOFOLLOW | constants.O_NONBLOCK;
-async function checkDirectory(path, privacy) {
-  const handle = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | noFollow);
-  try {
-    if (privacy && ((await handle.stat()).mode & 0o7777) !== 0o700) {
-      if (privacy === 'check') throw new Error('Trace directory is not private');
-      await handle.chmod(0o700);
-    }
-  } finally {
-    await handle.close();
-  }
-}
-
 async function ensureDirectory(path, { root = false } = {}) {
   await mkdir(path, { recursive: root, mode: 0o700 }).catch(error => {
     if (error.code !== 'EEXIST') throw error;
@@ -207,35 +198,23 @@ async function ensureDirectory(path, { root = false } = {}) {
   await checkDirectory(path, root ? null : 'repair');
 }
 
-async function privateFile(path, flags, repair = true) {
-  const handle = await open(path, flags | noFollow, 0o600);
-  try {
-    const stat = await handle.stat();
-    if (!stat.isFile() || stat.nlink !== 1) throw new Error('Trace storage must be a regular, unshared file');
-    if ((stat.mode & 0o7777) !== 0o600) {
-      if (!repair) throw new Error('Trace file is not private');
-      await handle.chmod(0o600);
-    }
-    return handle;
-  } catch (error) {
-    await handle.close();
-    throw error;
-  }
-}
-
 // Stream envelopes without opening referenced model/tool payloads. Use the same
 // private, no-follow file checks as payload reconstruction; never repair on read.
 export async function* readSessionRows(sessionDir) {
   await checkDirectory(sessionDir, 'check');
-  const file = await privateFile(join(sessionDir, 'events.jsonl'), constants.O_RDONLY, false);
-  try {
-    for await (const line of file.readLines()) yield JSON.parse(line);
-  } finally { await file.close(); }
+  const stream = traceStream(await openTraceFile(join(sessionDir, 'events.jsonl'))).setEncoding('utf8');
+  let tail = '';
+  for await (const chunk of stream) {
+    const lines = (tail + chunk).split('\n');
+    tail = lines.pop();
+    for (const line of lines) yield JSON.parse(line);
+  }
+  if (tail) yield JSON.parse(tail);
 }
 
 // Read only the last complete row when reopening a session. A torn tail is an
 // error, not a reason to silently splice a new row onto corrupt data.
-async function lastRow(file) {
+export async function lastRow(file) {
   let position = (await file.stat()).size;
   if (position === 0) return undefined;
   const chunks = [];
@@ -291,7 +270,7 @@ async function writePayload(directory, json) {
  * Reconstruct a flat event from a parsed JSONL row. Inline rows carry `payload`;
  * large rows carry `payloadRef: { path, sha256, bytes }`. `path` must be exactly
  * `payloads/<sha256>.json` relative to sessionDir. The hash and size are of the
- * stored UTF-8 JSON bytes. No other paths from the row or payload are followed.
+ * uncompressed UTF-8 JSON bytes. No other paths from the row or payload are followed.
  */
 export async function readTraceEvent(sessionDir, row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) throw new TypeError('Expected a trace row');
@@ -307,10 +286,11 @@ export async function readTraceEvent(sessionDir, row) {
     const directory = join(root, 'payloads');
     await checkDirectory(root, 'check');
     await checkDirectory(directory, 'check');
-    const file = await privateFile(join(directory, `${sha256}.json`), constants.O_RDONLY, false);
+    const { file, compressed } = await openTraceFile(join(directory, `${sha256}.json`));
     try {
-      if ((await file.stat()).size !== bytes) throw new Error('Session trace payload size mismatch');
-      const data = await file.readFile();
+      if (!compressed && (await file.stat()).size !== bytes) throw new Error('Session trace payload size mismatch');
+      const stored = await file.readFile();
+      const data = compressed ? await inflate(stored, { maxOutputLength: bytes }) : stored;
       if (data.length !== bytes || hash(data) !== sha256) throw new Error('Session trace payload integrity check failed');
       value = JSON.parse(data.toString('utf8'));
     } finally {
@@ -343,12 +323,17 @@ export function createSessionTrace({ dir, sessionId, chatId }) {
   let seq = 0;
   let lastTime = 0;
   let initialized = false;
+  let ended = false;
   let hasPayloadDirectory = false;
 
   async function append(index, payload, calledAt) {
+    if (ended) throw new Error('Session trace already ended');
     if (!initialized) {
       await ensureDirectory(root, { root: true });
       await ensureDirectory(directory);
+      if (await lstat(`${log}.gz`).catch(error => { if (error.code !== 'ENOENT') throw error; })) {
+        throw new Error('Session trace is archived');
+      }
     }
     const file = await privateFile(log, constants.O_RDWR | constants.O_CREAT | constants.O_APPEND);
     try {
@@ -357,6 +342,7 @@ export function createSessionTrace({ dir, sessionId, chatId }) {
         if (row !== undefined) {
           if (!row || row.sessionId !== sessionId || row.chatId !== traceChatId || !Number.isSafeInteger(row.seq) || row.seq < 1 ||
               row.eventId !== `${sessionId}:${row.seq}` || !Number.isFinite(Date.parse(row.time))) throw new Error('Invalid session trace tail');
+          if (row.type === 'session.end') throw new Error('Session trace already ended');
           seq = row.seq;
           lastTime = Date.parse(row.time);
         }
@@ -377,6 +363,7 @@ export function createSessionTrace({ dir, sessionId, chatId }) {
       await file.appendFile(`${JSON.stringify(row)}\n`, 'utf8');
       seq++;
       lastTime = time;
+      ended = index.type === 'session.end';
     } finally {
       await file.close();
     }

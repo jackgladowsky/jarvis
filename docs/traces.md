@@ -8,6 +8,12 @@ New runs write private local traces to `~/.jarvis/traces/sessions/<pi-session-id
 
 Large records use local payload files instead of truncation in the JSONL timeline. A missing or corrupt reference is an error. A Telegram delivery attempt without a confirmed receipt is **not** proof of delivery. A session without a closing event may have been interrupted. The old `shell-trace.jsonl` is historical, preview-only data; nothing can backfill evidence it never recorded.
 
+## Lossless storage for closed sessions
+
+Active sessions still append plain JSONL and private JSON payloads; compression is not on the chat write path. After a clean Telegram or web shutdown, JARVIS archives that session one file at a time using gzip. Interrupted sessions without a terminal `session.end` stay plain. The receipt lookup, report, and memory readers accept plain files, `.gz` files, or a mixture after an interrupted archive. Payload IDs and hashes always describe the original bytes. Each replacement is private, round-trip hash checked, and durably published before its raw file is removed. Archival failure does not discard the session.
+
+Older sessions are left untouched by default. For an optional backfill, coordinate a stopped-service window, verify a private backup, then run `pnpm trace:report`, `pnpm trace:archive --apply`, and `pnpm trace:report` with the **gzip-aware checkout**. Compare the reports before starting the updated service. Do not run two compactors together. Already archived sessions are skipped; a retry can finish a mixed session. Older binaries cannot read archived files: restore the private plain-file backup or decompress the `.gz` files into a private staging tree and verify a report before rolling back.
+
 ## Aggregate report
 
 Run `pnpm trace:report` for a read-only snapshot of all recorded sessions, or `pnpm --silent trace:report --json` for machine-readable output. It checks JSONL sequencing and external payload integrity, counts missing start/outcome pairs, and summarizes model timing and token fields, tool timing and errors, and Telegram delivery. It prints aggregate counts and model/tool names, not chat text, arguments, results, or chat/message IDs. It does not include the legacy shell log.

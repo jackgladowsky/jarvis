@@ -1,5 +1,6 @@
-import { constants } from 'node:fs';
-import { open, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
+import { text } from 'node:stream/consumers';
+import { checkDirectory, openTraceFile, traceStream } from './trace/trace-files.mjs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -56,11 +57,8 @@ export async function reportTraces(dir = root) {
     const directory = join(dir, entry.name);
     let data;
     try {
-      const file = await open(join(directory, 'events.jsonl'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      try {
-        if (!(await file.stat()).isFile()) throw new Error('Expected a trace file');
-        data = await file.readFile('utf8');
-      } finally { await file.close(); }
+      await checkDirectory(directory, 'check');
+      data = await text(traceStream(await openTraceFile(join(directory, 'events.jsonl'))));
     } catch { integrity.unreadableSessions++; continue; }
     sessions.scanned++;
     const runs = new Map(), attempts = new Map(), calls = new Map(), sends = new Map();

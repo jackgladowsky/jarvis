@@ -7,6 +7,7 @@ import { openSharedChat } from '../memory/shared-chat.mjs';
 import { readRecentTelegram } from '../memory/recent-chat.mjs';
 import { openRunSession } from '../pi-session.mjs';
 import { traceMessageLink, subscribeSessionTrace, withWebTrace } from '../trace/model-trace.mjs';
+import { archiveSession } from '../trace/archive-session.mjs';
 import { createSessionTrace } from '../trace/session-trace.mjs';
 import { createWebServer } from './chat-server.mjs';
 import { createWebMirror } from '../telegram/web-mirror.mjs';
@@ -103,6 +104,7 @@ export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, mode
         unsubscribe(); session.dispose(); history.close();
         await record({ type: 'session.end', role: 'system', surface: 'web' });
         await trace.flush();
+        await archiveSession(join(traceDir, session.sessionId)).catch(() => console.error('Web trace archival incomplete.'));
       },
     };
   } catch (error) {

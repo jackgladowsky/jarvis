@@ -1,19 +1,11 @@
 // Read-only: printing content is opt-in; never resend a message or re-run a tool.
-import { createReadStream } from 'node:fs';
 import { readdir } from 'node:fs/promises';
-import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { readTraceEvent } from './trace/session-trace.mjs';
+import { readSessionRows as rows, readTraceEvent } from './trace/session-trace.mjs';
 
 const root = join(homedir(), '.jarvis', 'traces', 'sessions');
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-async function* rows(dir) {
-  const stream = createReadStream(join(dir, 'events.jsonl'));
-  try {
-    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) yield JSON.parse(line);
-  } finally { stream.destroy(); }
-}
 
 async function byReceipt(chat, message) {
   const matches = new Map();
