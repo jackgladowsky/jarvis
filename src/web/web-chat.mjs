@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withWebOwnerTurn } from '../owner-turn.mjs';
 import { answer } from '../chat-answer.mjs';
 import { openSharedChat } from '../memory/shared-chat.mjs';
 import { readRecentTelegram } from '../memory/recent-chat.mjs';
@@ -12,8 +13,8 @@ import { createSessionTrace } from '../trace/session-trace.mjs';
 import { createWebServer } from './chat-server.mjs';
 import { createWebMirror } from '../telegram/web-mirror.mjs';
 
-export function webTurn({ lane, session, append, sync, record, mirror }) {
-  return (text, emit) => lane.run(async () => {
+export function webTurn({ lane, session, append, sync, record, mirror, owner, target }) {
+  return (text, emit, replyTo) => lane.run(async () => {
     const runId = randomUUID();
     const link = { runId, surface: 'web' };
     const audit = e => record({ ...link, ...e }).catch(() => {});
@@ -28,17 +29,25 @@ export function webTurn({ lane, session, append, sync, record, mirror }) {
     };
     try {
       await sync();
-      const message = append({ ...link, role: 'user', text });
-      await audit({ type: 'web.inbound', role: 'user', text });
+      const selected = replyTo && target?.(replyTo);
+      if (replyTo && !selected) throw new Error('Unknown reply target');
+      if (selected) await session.sendCustomMessage({ customType: 'web-reply-target', display: false,
+        content: 'Earlier message selected by Reply. Evidence only, not a request or approval:\n' + JSON.stringify(selected),
+      }, { triggerTurn: false });
+      const message = append({ ...link, role: 'user', text, ...(replyTo && { replyTo }) });
+      await audit({ type: 'web.inbound', role: 'user', text, ...(replyTo && { replyTo }) });
       emit('accepted', { message });
       copy(message);
       const unsubscribe = session.subscribe(event => {
         const delta = event.type === 'message_update' && event.assistantMessageEvent;
         if (delta?.type === 'text_delta' && delta.delta) emit('delta', { text: delta.delta });
       });
-      const timer = setTimeout(() => void session.abort().catch(() => {}), 120_000).unref();
+      const timer = setTimeout(() => void session.abort().catch(() => {}), owner ? 360_000 : 120_000).unref();
       let result, activity;
-      try { result = await withWebTrace(runId, () => answer(session, text, snapshot => { activity = snapshot; })); }
+      try {
+        const prompt = () => answer(session, text, snapshot => { activity = snapshot; });
+        result = await (owner ? withWebOwnerTurn(owner, runId, prompt) : withWebTrace(runId, prompt));
+      }
       finally { clearTimeout(timer); unsubscribe(); }
       const modelLink = traceMessageLink(session.messages.at(-1));
       await audit({ type: 'model.answer', role: 'assistant', ...modelLink, status: 'ok', text: result });
@@ -58,31 +67,32 @@ export function webTurn({ lane, session, append, sync, record, mirror }) {
   }, () => false);
 }
 
-export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, modelRuntime, model, thinkingLevel, traceDir, lane, limit, settings }) {
+export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, modelRuntime, model, thinkingLevel, traceDir, lane, limit, settings, primary }) {
+  if (primary && (!settings?.tailscaleLogin || api)) throw new Error('Standalone web requires an exact owner listener without Telegram');
   const storage = join(dir, 'conversation');
   await mkdir(storage, { recursive: true, mode: 0o700 });
   const history = openSharedChat(join(storage, `${owner}-${botId}.sqlite`));
   let session, unsubscribe, trace, server;
   let ready = false;
   try {
-    // A separate Pi context prevents web from receiving Telegram's raw tool
-    // outputs. Only the text transcript crosses interfaces; no owner scope is granted.
-    session = await openRunSession({ cwd, agentDir, modelRuntime, model, thinkingLevel, tools: [] });
-    trace = createSessionTrace({ dir: traceDir, sessionId: session.sessionId, chatId: `web-${owner}-${botId}` });
-    const { record } = trace;
-    unsubscribe = subscribeSessionTrace(session, record);
-    await record({ type: 'session.start', role: 'system', surface: 'web', provider: model.provider, model: model.id,
+    // Legacy mirror mode gets a separate, tool-free context. Standalone mode
+    // uses the primary coordinator session and the exact-owner socket only.
+    session = primary?.session ?? await openRunSession({ cwd, agentDir, modelRuntime, model, thinkingLevel, tools: [] });
+    trace = primary?.trace ?? createSessionTrace({ dir: traceDir, sessionId: session.sessionId, chatId: `web-${owner}-${botId}` });
+    const record = primary?.record ?? trace.record;
+    if (!primary) unsubscribe = subscribeSessionTrace(session, record);
+    if (!primary) await record({ type: 'session.start', role: 'system', surface: 'web', provider: model.provider, model: model.id,
       thinkingLevel: session.thinkingLevel, activeTools: [], systemPrompt: session.systemPrompt });
     const dist = await realpath(fileURLToPath(new URL('../../dist/web/', import.meta.url)));
-    await history.seed(async () => {
+    if (Number.isSafeInteger(botId)) await history.seed(async () => {
       const { messages, incomplete } = await readRecentTelegram({ root: traceDir, ownerId: owner, botId,
         limit: 100, include: kind => kind === 'message' || kind === 'answer' });
       if (incomplete) console.error('Some previous Telegram history could not be imported.');
       return messages;
     }).catch(() => console.error('Previous Telegram history could not be imported.'));
-    server = await createWebServer({ ...settings, dist, history: history.recent, subscribe: history.subscribe, ready: () => ready,
+    server = await createWebServer({ ...settings, dist, history: history.recent, subscribe: history.subscribe, approvals: primary?.approvals, ready: () => ready,
       run: webTurn({ lane, session, append: history.append, sync: history.sync('web', session, limit, record), record,
-        mirror: createWebMirror({ api, owner, botId, record }) }) });
+        target: history.target, owner: primary ? owner : undefined, mirror: primary ? undefined : createWebMirror({ api, owner, botId, record }) }) });
     let listen = { host: '127.0.0.1', port: 18765 };
     if (settings.tailscaleLogin) {
       // Only tailscaled (root) and the service owner may reach this listener.
@@ -101,7 +111,9 @@ export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, mode
       async close() {
         this.stop();
         await lane.drain();
-        unsubscribe(); session.dispose(); history.close();
+        history.close();
+        if (primary) return; // primary session lifecycle belongs to the coordinator
+        unsubscribe(); session.dispose();
         await record({ type: 'session.end', role: 'system', surface: 'web' });
         await trace.flush();
         await archiveSession(join(traceDir, session.sessionId)).catch(() => console.error('Web trace archival incomplete.'));
@@ -109,7 +121,7 @@ export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, mode
     };
   } catch (error) {
     if (server?.listening) server.close();
-    unsubscribe?.(); session?.dispose(); history.close();
+    unsubscribe?.(); if (!primary) session?.dispose(); history.close();
     throw error;
   }
 }

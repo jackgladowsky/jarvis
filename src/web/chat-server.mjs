@@ -137,7 +137,8 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
     }
     if (method !== 'POST' || url !== `${api}chat`) return send(res, 404, { error: 'Not found.' });
     if (!ready()) return send(res, 503, { error: 'JARVIS is starting up. Try again in a moment.' });
-    const value = (await json(req))?.text;
+    const body = await json(req), value = body?.text, replyTo = body?.replyTo;
+    if (replyTo !== undefined && (!Number.isSafeInteger(replyTo) || replyTo < 1)) throw new BadRequest('Invalid reply target.');
     const text = typeof value === 'string' && value.trim();
     if (!text || text.length > 4000) throw new BadRequest('Enter a message between 1 and 4,000 characters.');
     if (res.destroyed) return;
@@ -152,7 +153,7 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
       res.write(JSON.stringify({ type, ...body }) + '\n');
     };
     try {
-      if (!await run(text, emit) && !res.destroyed) return send(res, 409, { error: 'JARVIS is busy with another message. Try again when it finishes.' });
+      if (!await run(text, emit, replyTo) && !res.destroyed) return send(res, 409, { error: 'JARVIS is busy with another message. Try again when it finishes.' });
       if (!res.destroyed) res.end();
     } finally { clearInterval(beat); }
   }

@@ -13,15 +13,18 @@ export function openSharedChat(path) {
     // UI diagnostics are deliberately separate from the text used for model recall.
     db.exec('CREATE TABLE IF NOT EXISTS reply_activity (runId TEXT PRIMARY KEY, snapshot TEXT NOT NULL) STRICT');
     const saveActivity = db.prepare('INSERT OR IGNORE INTO reply_activity VALUES (?, ?)');
-    const recentWithActivity = db.prepare(`SELECT m.*, a.snapshot FROM messages m LEFT JOIN reply_activity a
+    db.exec('CREATE TABLE IF NOT EXISTS reply_links (messageId INTEGER PRIMARY KEY, targetId INTEGER NOT NULL) STRICT');
+    const linkReply = db.prepare('INSERT INTO reply_links VALUES (?, ?)');
+    const recentWithActivity = db.prepare(`SELECT m.*, a.snapshot, l.targetId FROM messages m LEFT JOIN reply_links l ON l.messageId = m.id LEFT JOIN reply_activity a
       ON m.role = 'assistant' AND m.runId = a.runId ORDER BY m.id DESC LIMIT ?`);
     const insert = db.prepare('INSERT INTO messages (surface, role, text, time, runId) VALUES (?, ?, ?, ?, ?) RETURNING *');
     const recent = db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?');
     const newer = db.prepare('SELECT * FROM messages WHERE id > ? AND surface != ? ORDER BY id DESC LIMIT ?');
     const high = db.prepare('SELECT max(id) AS id FROM messages');
     const listeners = new Set();
-    function append({ surface, role, text, runId, activity, time = new Date().toISOString() }) {
+    function append({ surface, role, text, runId, activity, replyTo, time = new Date().toISOString() }) {
       const message = { ...insert.get(surface, role, redactTraceText(text), time, runId) };
+      if (role === 'user' && replyTo) { linkReply.run(message.id, replyTo); message.replyTo = replyTo; }
       if (role === 'assistant' && activity) {
         // Losing optional metadata must not lose the transcript notification.
         try { saveActivity.run(runId, JSON.stringify(activity)); message.activity = activity; }
@@ -46,8 +49,12 @@ export function openSharedChat(path) {
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
       },
-      recent: (limit = 100) => recentWithActivity.all(limit).reverse().map(({ snapshot, ...row }) =>
-        snapshot ? { ...row, activity: JSON.parse(snapshot) } : row),
+      target: id => db.prepare('SELECT id,role,substr(text,1,4096) AS text FROM messages WHERE id=?').get(id),
+      recent: (limit = 100) => recentWithActivity.all(limit).reverse().map(({ snapshot, targetId, ...row }) =>
+        ({ ...row, ...(snapshot && { activity: JSON.parse(snapshot) }), ...(targetId && { replyTo: targetId }) })),
+      // Private index source. Never expose this unbounded query through HTTP.
+      webRecall: (after = 0) => db.prepare(`SELECT id,role,time,text,runId FROM messages WHERE surface='web'
+        AND runId IN (SELECT runId FROM messages WHERE surface='web' AND id > ? AND role='assistant') ORDER BY id`).all(after),
       close: () => db.close(),
       // Both transports share the coordinator lane. Each Pi context retains its
       // own turns, and only imports text from the other surface while warm.

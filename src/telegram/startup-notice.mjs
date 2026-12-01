@@ -6,7 +6,7 @@ const event = 'One-time service event, not an owner request: JARVIS has started 
 const fallback = 'JARVIS restarted successfully, but I couldn’t generate my opening message. Send me a message when you’re ready.';
 
 // Run in the actual chat session, before any inbound update can race this turn.
-async function greeting(session, signal) {
+export async function greeting(session, signal, prompt = event) {
   const tools = session.getActiveToolNames();
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
   const abort = () => { void session.abort().catch(() => {}); };
@@ -15,7 +15,7 @@ async function greeting(session, signal) {
     session.setActiveToolsByName([]);
     deadline.throwIfAborted();
     deadline.addEventListener('abort', abort, { once: true });
-    await session.sendCustomMessage({ customType: 'service-start', content: event, display: false }, { triggerTurn: true });
+    await session.sendCustomMessage({ customType: 'service-start', content: prompt, display: false }, { triggerTurn: true });
     deadline.throwIfAborted();
     const msg = session.messages.at(-1);
     const text = msg?.role === 'assistant' && msg !== before && msg.stopReason === 'stop' &&

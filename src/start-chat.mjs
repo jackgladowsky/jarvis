@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import { createOwnerNotes } from './memory/owner-notes.mjs';
 import { createSearchMemory } from './memory/search-memory.mjs';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram/telegram-chat.mjs';
-import { attachStartupNotice } from './telegram/startup-notice.mjs';
+import { attachStartupNotice, greeting } from './telegram/startup-notice.mjs';
 import { selectNativeTools } from './native-tools.mjs';
 import { loadMcpConfig } from './mcp/mcp-config.mjs';
 import { createConfiguredMcpTools } from './mcp/configured-mcp.mjs';
@@ -17,15 +18,23 @@ import { createGmailButtons } from './telegram/gmail-buttons.mjs';
 import { createApprovalLane } from './telegram/approval-lane.mjs';
 import { archiveSession } from './trace/archive-session.mjs';
 import { createSessionTrace } from './trace/session-trace.mjs';
-import { instrumentModelRuntime, subscribeSessionTrace } from './trace/model-trace.mjs';
+import { instrumentModelRuntime, subscribeSessionTrace, withStartupTrace } from './trace/model-trace.mjs';
+import { createWebApprovals } from './web/approvals.mjs';
 import { webSettings } from './web/chat-server.mjs';
 
 async function main() {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const transport = process.env.JARVIS_TRANSPORT ?? 'telegram';
+  if (!['web','telegram'].includes(transport)) throw new Error('Unknown transport');
+  const standalone = transport === 'web';
+  const primarySettings = standalone ? webSettings(process.env) : undefined;
+  if (standalone && !primarySettings?.tailscaleLogin) throw new Error('Web owner mode requires Tailscale identity');
+  const historyId = process.env.JARVIS_HISTORY_BOT_ID === undefined ? 'local' : Number(process.env.JARVIS_HISTORY_BOT_ID);
+  if (standalone && historyId !== 'local' && !(Number.isSafeInteger(historyId) && historyId > 0)) throw new Error('Invalid history namespace');
+  const token = standalone ? undefined : process.env.TELEGRAM_BOT_TOKEN;
   const owner = Number(process.env.JARVIS_OWNER_ID);
   const provider = process.env.JARVIS_PROVIDER || 'openai';
   const modelId = process.env.JARVIS_MODEL;
-  if (!token || !Number.isSafeInteger(owner) || owner < 1 || !modelId) {
+  if ((!standalone && !token) || !Number.isSafeInteger(owner) || owner < 1 || !modelId) {
     console.error('Set TELEGRAM_BOT_TOKEN, JARVIS_OWNER_ID and JARVIS_MODEL (see README.md).');
     return 1;
   }
@@ -48,17 +57,18 @@ async function main() {
   const sessionManager = SessionManager.inMemory(cwd);
   const sessionId = sessionManager.getSessionId();
   const traceDir = join(dir, 'traces', 'sessions');
-  const trace = createSessionTrace({ dir: traceDir, sessionId, chatId: owner });
+  const trace = createSessionTrace({ dir: traceDir, sessionId, chatId: standalone ? `web-${owner}-${historyId}` : owner });
   let memory;
   const record = async event => {
     try {
       await trace.record(event);
+      if (standalone && event.type === 'web.reply.stored') memory?.changed();
       if (event.type === 'telegram.delivery.outcome' && event.status === 'delivered' && event.kind === 'answer') memory?.changed();
     }
     catch (error) { console.error(`Trace write failed: session ${sessionId}, event ${event.type}`); throw error; }
   };
   let web;
-  instrumentModelRuntime(modelRuntime, event => event.surface === 'web' ? web?.record(event) : record(event));
+  instrumentModelRuntime(modelRuntime, event => !standalone && event.surface === 'web' ? web?.record(event) : record(event));
   const tools = selectNativeTools({ mode: process.env.JARVIS_NATIVE_TOOLS, workspace: cwd, record });
   if (tools.length) {
     // Pi's 0600 long-output artifacts stay inside the readable workspace, not global /tmp.
@@ -71,14 +81,16 @@ async function main() {
   const configured = await createConfiguredMcpTools({ servers: servers.filter(s => s.adapter === 'standard' && s.enabled),
     env: process.env, record, onUnavailable: name => console.error(`Configured MCP unavailable: ${name}`) });
   tools.push(...configured);
-  const bot = new Bot(token);
+  const bot = standalone ? undefined : new Bot(token);
   const gmailEntry = selectGmailEntry(servers, process.env.JARVIS_GMAIL);
   const lane = gmailEntry || process.env.JARVIS_WEB_ORIGIN ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
-  const buttons = gmailEntry ? createGmailButtons({ bot, ownerId: owner, record }) : undefined;
+  const approvals = standalone ? createWebApprovals({ owner, record }) : undefined;
+  const buttons = !standalone && gmailEntry ? createGmailButtons({ bot, ownerId: owner, record }) : undefined;
   tools.push(...createConfiguredGmailTools(gmailEntry, { dir: join(dir, 'gmail'), record,
-    ask: req => lane.waitForTap(() => buttons.ask(req)) }));
+    ask: req => standalone ? approvals.ask(req) : lane.waitForTap(() => buttons.ask(req)) }));
   if (process.env.JARVIS_SEARCH_MEMORY !== 'off') {
-    memory = createSearchMemory({ dir, ownerId: owner, sessionId, record });
+    memory = createSearchMemory({ dir, ownerId: owner, sessionId, record,
+      ...(standalone && { webRecall: after => web.history.webRecall(after) }) });
     tools.push(memory.tool);
   }
   const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, sessionManager,
@@ -89,6 +101,35 @@ async function main() {
     deferredCatalog: tools.filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: session.systemPrompt });
   console.log(`Session trace: ${sessionId}`);
   console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);
+  if (standalone) {
+    const { startWebChat } = await import('./web/web-chat.mjs');
+    const stopped = Promise.withResolvers(), stopping = new AbortController();
+    const stop = () => { stopping.abort(); stopped.resolve(); };
+    try {
+      web = await startWebChat({ dir, owner, botId: historyId, traceDir, lane, limit, settings: primarySettings,
+        primary: { session, trace, record, approvals } });
+      memory?.start(historyId);
+      process.once('SIGINT', stop); process.once('SIGTERM', stop);
+      const runId = randomUUID();
+      const notice = await withStartupTrace(runId, () => greeting(session, stopping.signal,
+        'Service event, not an owner request. In one short line, tell Jack that JARVIS restarted and the private web workspace is online. No tools or invented diagnostics.'))
+        .catch(() => ({ text: 'JARVIS restarted. The web workspace is online.' }));
+      if (!stopping.signal.aborted) {
+        const row = web.history.append({ role: 'assistant', surface: 'web', text: notice.text, runId });
+        await record({ type: 'web.startup.stored', surface: 'web', role: 'system', runId, historyId: row.id });
+        web.markReady();
+      }
+      console.log('Owner web workspace ready; Telegram is disabled.');
+      await stopped.promise;
+    } finally {
+      process.off('SIGINT', stop); process.off('SIGTERM', stop);
+      approvals.close(); web?.stop(); await lane.drain(); await memory?.close(); await web?.close();
+      unsubscribe(); session.dispose(); await modelRuntime.settleCredentialWrites();
+      await record({ type: 'session.end', role: 'system', surface: 'web' }); await trace.flush();
+      await archiveSession(join(traceDir, sessionId)).catch(() => console.error('Web trace archival incomplete.'));
+    }
+    return 0;
+  }
   try {
     const settings = webSettings(process.env);
     if (settings) {
@@ -124,4 +165,4 @@ async function main() {
 }
 
 try { process.exitCode = await main(); }
-catch { console.error('Chat startup or polling failed. Check network, bot token, and competing pollers.'); process.exitCode = 1; }
+catch { console.error('Chat startup failed. Check private transport settings, listener, model login and connector availability.'); process.exitCode = 1; }
