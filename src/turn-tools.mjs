@@ -10,6 +10,7 @@ import { currentModelAttempt } from './trace/model-trace.mjs';
 const turnChannels = new WeakMap();
 function claimChannel(turn, channel) {
   if (turnChannels.has(turn) && turnChannels.get(turn) !== channel) {
+    if (channel === 'memory' || turnChannels.get(turn) === 'memory') throw new Error('Private memory and other tools cannot be mixed in the same owner turn');
     throw new Error('Gmail and other tools cannot be mixed in the same owner turn');
   }
   turnChannels.set(turn, channel);
@@ -106,7 +107,7 @@ export function guardTool(definition, record, { artifactDir, capability = 'other
       try {
         // A detached call can lose authority while waiting for the recorder.
         if (currentOwnerTurn() !== turn) throw new Error('Owner turn expired before tool execution');
-        claimChannel(turn, capability === 'gmail' ? 'gmail' : 'other');
+        claimChannel(turn, capability === 'gmail' || capability === 'memory' ? capability : 'other');
         if (isBash) directory = configuredDir ?? resolve(tmpdir());
         result = await definition.execute(toolCallId, params, ...rest);
       } catch (error) {

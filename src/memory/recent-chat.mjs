@@ -18,14 +18,14 @@ function keepRecent(map, message, limit) {
   if (map.size > limit) map.delete(Math.min(...map.keys()));
 }
 
-export async function readRecentTelegram({ root, ownerId, sessionId, botId, beforeId = Infinity, limit, include = () => true }) {
+export async function readRecentTelegram({ root, ownerId, sessionId, onlySessionId, botId, beforeId = Infinity, limit, include = () => true }) {
   const recent = new Map();
   let incomplete = false;
   let entries;
   try { entries = await readdir(root, { withFileTypes: true }); }
   catch (err) { if (err.code !== 'ENOENT') throw err; entries = []; }
   for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name === sessionId) continue;
+    if (!entry.isDirectory() || entry.name === sessionId || (onlySessionId && entry.name !== onlySessionId)) continue;
     const dir = join(root, entry.name);
     const local = new Map();
     // Legacy inbound records don't name their bot. A verified receipt in the

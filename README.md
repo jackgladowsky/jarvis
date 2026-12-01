@@ -21,7 +21,7 @@ The suite runs offline without a bot token or OAuth grant. To try chat, follow t
 | `src/` | App entrypoints, Pi session, native tools, and owner-turn checks. Telegram starts at `src/start-chat.mjs`. |
 | `src/telegram/` | Owner chat, formatting, startup messages, and approval buttons. |
 | `src/web/` | Private HTTP chat and the React/TypeScript workspace. Build with `pnpm web:build`. |
-| `src/memory/` | Shared text transcript and restart context. |
+| `src/memory/` | Shared text transcript, restart context, and [private Telegram recall](docs/setup.md#search-earlier-telegram-conversations) using MiniLM and SQLite. |
 | `src/mcp/` | Connector configuration, tool registration, and the protected Gmail adapter. |
 | `src/trace/` | Private session, model, and tool tracing. |
 | `test/` | Runtime regression tests. |

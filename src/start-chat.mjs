@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Bot } from 'grammy';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { createRecentChatRestore, restoreLimit } from './memory/recent-chat.mjs';
+import { createSearchMemory } from './memory/search-memory.mjs';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram/telegram-chat.mjs';
 import { attachStartupNotice } from './telegram/startup-notice.mjs';
@@ -46,8 +47,12 @@ async function main() {
   const sessionId = sessionManager.getSessionId();
   const traceDir = join(dir, 'traces', 'sessions');
   const trace = createSessionTrace({ dir: traceDir, sessionId, chatId: owner });
+  let memory;
   const record = async event => {
-    try { await trace.record(event); }
+    try {
+      await trace.record(event);
+      if (event.type === 'telegram.delivery.outcome' && event.status === 'delivered' && event.kind === 'answer') memory?.changed();
+    }
     catch (error) { console.error(`Trace write failed: session ${sessionId}, event ${event.type}`); throw error; }
   };
   let web;
@@ -70,6 +75,10 @@ async function main() {
   const buttons = gmailEntry ? createGmailButtons({ bot, ownerId: owner, record }) : undefined;
   tools.push(...createConfiguredGmailTools(gmailEntry, { dir: join(dir, 'gmail'), record,
     ask: req => lane.waitForTap(() => buttons.ask(req)) }));
+  if (process.env.JARVIS_SEARCH_MEMORY !== 'off') {
+    memory = createSearchMemory({ dir, ownerId: owner, sessionId, record });
+    tools.push(memory.tool);
+  }
   const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, sessionManager, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
   const unsubscribe = subscribeSessionTrace(session, record);
   await record({ type: 'session.start', role: 'system', provider: session.model.provider, model: session.model.id,
@@ -95,12 +104,13 @@ async function main() {
   const stop = () => { web?.stop(); buttons?.close(); if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
   try {
-    await bot.start({ allowed_updates: gmailEntry ? ['message', 'callback_query'] : ['message'], onStart: () => console.log('JARVIS v1 is polling for owner DMs.') });
+    await bot.start({ allowed_updates: gmailEntry ? ['message', 'callback_query'] : ['message'], onStart: info => { memory?.start(info.id); console.log('JARVIS v1 is polling for owner DMs.'); } });
   } finally {
     buttons?.close();
     web?.stop();
     if (lane) { await session.abort().catch(() => {}); await lane.drain(); }
     await web?.close().catch(() => console.error('Private web chat shutdown was incomplete.'));
+    await memory?.close();
     unsubscribe(); session.dispose(); await modelRuntime.settleCredentialWrites();
     await record({ type: 'session.end', role: 'system' });
     await trace.flush();

@@ -27,6 +27,18 @@ test('empty run inherits neither coding tools nor project instructions', async t
   } finally { session.dispose(); }
 });
 
+test('only the main chat’s trusted recall definition adds search_memory and recall guidance', async t => {
+  const config = await fixture(t);
+  const definition = { name: 'search_memory', label: 'Memory', description: 'Look up an exchange.',
+    parameters: { type: 'object', properties: {} }, execute: async () => ({ content: [] }) };
+  await assert.rejects(openRunSession({ ...config, tools: [definition] }), /exact JARVIS/);
+  const session = await openRunSession({ ...config, tools: [{ ...definition, jarvisCapability: 'memory' }] });
+  try {
+    assert.deepEqual(session.getActiveToolNames(), ['search_memory']);
+    assert.match(session.systemPrompt, /use search_memory before guessing/);
+  } finally { session.dispose(); }
+});
+
 test('the requested Codex model and high reasoning reach the Pi session', async t => {
   const config = await fixture(t);
   const model = config.modelRuntime.getModel('openai-codex', 'gpt-6.2-sol');

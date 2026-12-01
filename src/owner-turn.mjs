@@ -15,12 +15,17 @@ export function currentOwnerTurn() {
   return scope?.active ? scope.turn : undefined;
 }
 
+export function currentOwnerId() {
+  const scope = ownerTurns.getStore();
+  return scope?.active ? scope.ownerId : undefined;
+}
+
 export function withOwnerTurn(message, ownerId, fn) {
   if (!Number.isSafeInteger(ownerId) || ownerId < 1 || !ownerText(message, ownerId)) return undefined;
   const telegramMessageId = message.message_id;
   if (!Number.isSafeInteger(telegramMessageId) || telegramMessageId < 1) return undefined;
 
-  const scope = { active: true, turn: Object.freeze({ runId: randomUUID(), telegramMessageId }) };
+  const scope = { active: true, ownerId, turn: Object.freeze({ runId: randomUUID(), telegramMessageId }) };
   // Detached async descendants retain the store, so revoke the turn in the store itself.
   const expire = () => { scope.active = false; };
   return ownerTurns.run(scope, () => {
