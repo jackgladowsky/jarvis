@@ -30,6 +30,7 @@ Private configuration, credentials, workspace, and traces live **outside the che
 ## Guides
 
 - [Setup and operation](docs/setup.md): Telegram, host access, MCP, Gmail consent, and migration.
+- [JARVIS ops skill](.agents/skills/jarvis-ops/SKILL.md): check or restart the live user service, verify changes, and manage host maintenance timers.
 - [Trace inspection](docs/traces.md): reconstruct a delivered reply or check session health.
 - [Conversation memory proposal](docs/memory.md): restart continuity, semantic recall, and what a subagent may see.
 - [Product design](docs/design.md) and [development roadmap](docs/roadmap.md): intended behavior and acceptance tests.
