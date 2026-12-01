@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGmailButtons } from '../src/telegram/gmail-buttons.mjs';
+import { createGoogleButtons } from '../src/telegram/google-buttons.mjs';
 import { currentOwnerTurn, withOwnerTurn } from '../src/owner-turn.mjs';
 
 const ownerId = 41;
@@ -17,7 +17,7 @@ function fixture(t, { send = () => card, ack = () => {}, edit = () => {}, record
   const sent = [], acks = [], edits = [], events = [];
   const sending = Promise.withResolvers();
   let handle;
-  const buttons = createGmailButtons({
+  const buttons = createGoogleButtons({
     ownerId, ttlMs, record: record ?? (event => events.push(event)),
     bot: {
       on(event, handler) {
@@ -55,6 +55,17 @@ const removal = [ownerId, card.message_id, { reply_markup: { inline_keyboard: []
 function decisions(f) {
   return f.events.filter(event => event.type === 'gmail.permission.decision');
 }
+
+test('Calendar read approval identifies its operation and records the owner’s exact choice', async t => {
+  const f = fixture(t);
+  const result = f.askInTurn({ name: 'list_events', target: 'Primary calendar', choices: ['ALLOW_ONCE', 'DENY_ONCE'] });
+  await f.sending; await flush();
+  assert.match(f.sent[0][1], /list events on your primary calendar/);
+  assert.deepEqual(f.keyboard().map(b => b.text), ['Allow once', 'Deny']);
+  await f.tap(f.keyboard()[1].callback_data);
+  assert.equal(await result, 'DENY_ONCE');
+  assert.ok(f.events.some(e => e.type === 'calendar.permission.decision' && e.toolName === 'list_events'));
+});
 
 test('sends an anchored plain card and consumes only a verified owner tap, before ack', async t => {
   const finishingAck = Promise.withResolvers();

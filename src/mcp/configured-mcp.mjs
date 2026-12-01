@@ -3,6 +3,8 @@ import { currentOwnerTurn } from '../owner-turn.mjs';
 import { guardTool } from '../turn-tools.mjs';
 import { localMcpToolName } from './mcp-tool-names.mjs';
 
+import { googleProfiles, protectedGoogleHost } from './google-profiles.mjs';
+
 const exaTool = 'web_search_exa';
 const exaUrl = `https://mcp.exa.ai/mcp?tools=${exaTool}`;
 const previewLimit = 16_384;
@@ -214,7 +216,7 @@ export async function createConfiguredMcpTools({ servers = [], env = {}, record,
     try {
       const url = new URL(server.url);
       const host = url.hostname.replace(/\.+$/, '');
-      if (url.protocol !== 'https:' || url.username || url.password || url.hash || server.name === 'gmail' || withinHost(host, 'gmailmcp.googleapis.com') ||
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash || googleProfiles.some(p => p.id === server.name) || protectedGoogleHost(host) || server.oauth !== undefined ||
           ((server.name === 'exa' || withinHost(host, 'mcp.exa.ai')) && server.url !== exaUrl)) throw new Error();
       const exposure = new Map(Object.entries(server.toolExposure ?? {}).filter(([name, mode]) =>
         localMcpToolName(server.name, name) && (mode === 'direct' || mode === 'deferred')));

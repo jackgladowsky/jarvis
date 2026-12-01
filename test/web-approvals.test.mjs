@@ -17,6 +17,18 @@ test('web decisions are owner/run scoped, offered, journaled and single use', as
   assert.equal(writes[0].runId,'run-a'); gate.resolve(); assert.equal(await accepted,true); assert.equal(await decision,'ALLOW_ONCE');
   assert.deepEqual(a.list(),[]); assert.equal(await a.decide(id,'ALLOW_ONCE'),false);
 });
+test('Calendar card is restricted to the allowed operation, choices and current web owner', async () => {
+  const events = [], a = createWebApprovals({ owner, record: async e => events.push(e) });
+  await assert.rejects(run(() => a.ask({ ...request, name: 'delete_event' })));
+  const pending = run(() => a.ask({ ...request, name: 'list_events', target: 'Primary calendar' }));
+  const [card] = a.list();
+  assert.equal(card.name, 'list_events');
+  assert.equal(await a.decide(card.id, 'ALLOW_TOOL_ALWAYS'), false);
+  assert.equal(await a.decide(card.id, 'DENY_ONCE'), true);
+  assert.equal(await pending, 'DENY_ONCE');
+  assert.equal(events[0].type, 'calendar.permission.decision');
+});
+
 test('closed, aborted, expired or unrecorded cards cannot grant permission', async () => {
   for (const failure of ['abort','expired','trace','close','scope']) {
     const a = createWebApprovals({ owner, ttl: failure === 'expired' ? 8 : 1000, record: async () => { if (failure === 'trace') throw Error(); } });

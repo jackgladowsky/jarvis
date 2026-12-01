@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Bot } from 'grammy';
 import { createApprovalLane } from '../src/telegram/approval-lane.mjs';
-import { createGmailButtons } from '../src/telegram/gmail-buttons.mjs';
+import { createGoogleButtons } from '../src/telegram/google-buttons.mjs';
 import { attachOwnerChat } from '../src/telegram/telegram-chat.mjs';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createConfiguredGmailTools, selectGmailEntry } from '../src/mcp/configured-gmail.mjs';
+import { createGoogleTools } from '../src/mcp/google-mcp.mjs';
+import { selectedGoogleEntries } from '../src/mcp/google-profiles.mjs';
 import { loadMcpConfig } from '../src/mcp/mcp-config.mjs';
 
 // Exercise the same single, sequential stream of updates bot.start uses:
@@ -28,7 +29,7 @@ test('verified Telegram tap resumes only its original Gmail tool and delivers th
     return {ok:true,result:true};
   });
   const record=async e=>events.push(e);
-  const lane=createApprovalLane(), buttons=createGmailButtons({bot,ownerId:owner,record});t.after(()=>buttons.close());
+  const lane=createApprovalLane(), buttons=createGoogleButtons({bot,ownerId:owner,record});t.after(()=>buttons.close());
   const dir=await mkdtemp(join(tmpdir(),'jarvis-gmail-telegram-')); t.after(()=>rm(dir,{recursive:true,force:true}));
   const scope='https://www.googleapis.com/auth/gmail.readonly';
   await writeFile(join(dir,'client.json'),JSON.stringify({web:{client_id:'fake-client',client_secret:'fake-secret'}}),{mode:0o600});
@@ -50,9 +51,9 @@ test('verified Telegram tap resumes only its original Gmail tool and delivers th
   await writeFile(path,JSON.stringify({mcpServers:{mail:{url:'https://gmailmcp.googleapis.com/mcp/v1',
     exposure:'hidden',toolExposure:{get_thread:'deferred'}}}}),{mode:0o600});
   const catalog=await loadMcpConfig(path);
-  assert.equal(selectGmailEntry(catalog,'off'),undefined);
-  assert.equal(selectGmailEntry([], 'readonly'),undefined); // the old flag cannot silently restore removed tools
-  const tools=createConfiguredGmailTools(selectGmailEntry(catalog),{dir,record,ask:req=>lane.waitForTap(()=>buttons.ask(req))});
+  assert.equal(selectedGoogleEntries(catalog,'off')[0],undefined);
+  assert.equal(selectedGoogleEntries([], 'readonly')[0],undefined); // the old flag cannot silently restore removed tools
+  const tools=createGoogleTools(selectedGoogleEntries(catalog)[0],{dir,record,ask:req=>lane.waitForTap(()=>buttons.ask(req))});
   assert.deepEqual(tools.map(t=>[t.name,t.exposure]),[['mail__get_thread','deferred']]);
   const [read]=tools;
   assert.equal(read.jarvisCapability,'gmail');

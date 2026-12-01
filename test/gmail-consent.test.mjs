@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { scope, readonlyGrant, startConsent } from '../src/gmail-consent.mjs';
 
+import { googleProfiles } from '../src/mcp/google-profiles.mjs';
+
 const token = { scope, access_token: 'fake-access', refresh_token: 'fake-refresh' };
 test('only an explicitly read-only offline grant is accepted; no access token is persisted', () => {
   assert.deepEqual(readonlyGrant(token), { scope, refresh_token: token.refresh_token });
@@ -11,11 +13,11 @@ test('only an explicitly read-only offline grant is accepted; no access token is
     { ...token, scope: scope.replace('readonly','modify') }, { ...token, refresh_token: undefined }]) assert.throws(() => readonlyGrant(t));
 });
 
-async function attempt(tokens, ttl = 3000) {
+async function attempt(tokens, ttl = 3000, profile) {
   const oauth = new OAuth2Client({clientId:'fake.apps.googleusercontent.com', clientSecret:'fake-client-secret', redirectUri:'http://127.0.0.1:18764/oauth/callback'});
   let grant, exchange;
   oauth.getToken = async args => { exchange = args; return { tokens }; };
-  const {url, port, done} = await startConsent({oauth, save: g => { grant = g; }, port: 0, ttl});
+  const {url, port, done} = await startConsent({oauth, profile, save: g => { grant = g; }, port: 0, ttl});
   const a = new URL(url); const callback = params => fetch(`http://127.0.0.1:${port}/oauth/callback?${params}`);
   return {url, auth:a, state:a.searchParams.get('state'), callback, done, observed:() => ({grant,exchange})};
 }
@@ -30,6 +32,17 @@ test('Google URL requests read-only PKCE; loopback rejects wrong state, then exc
   assert.equal((await f.callback(`state=${f.state}&code=fake`)).status,200); assert.equal(await f.done,true);
   const {grant,exchange} = f.observed(); assert.deepEqual(grant,readonlyGrant(token));
   assert.equal(createHash('sha256').update(exchange.codeVerifier).digest('base64url'),p.get('code_challenge'));
+});
+
+test('Calendar consent requests only event reads, never accepts a Gmail or combined grant', async () => {
+  const profile = googleProfiles.find(p => p.id === 'calendar');
+  for (const granted of [scope, `${profile.scope} ${scope}`, profile.scope]) {
+    const f = await attempt({ ...token, scope: granted }, 3000, profile);
+    assert.equal(f.auth.searchParams.get('scope'), 'https://www.googleapis.com/auth/calendar.events.readonly');
+    await f.callback(`state=${f.state}&code=fake`);
+    assert.equal(await f.done, granted === profile.scope);
+    assert.deepEqual(f.observed().grant, granted === profile.scope ? { scope: granted, refresh_token: token.refresh_token } : undefined);
+  }
 });
 
 test('denied, expired or over-scoped consent never installs a grant', async () => {

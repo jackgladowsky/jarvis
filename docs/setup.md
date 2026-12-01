@@ -80,6 +80,14 @@ Put key values in the service's private `chat.env`, not in JSON or git. In `head
 
 The example Exa entry exposes `exa__web_search_exa`. Like other MCP entries, its catalog key supplies the namespace and `toolExposure` selects the exact operation and visibility. Its search policy accepts only a public query and requests four results. With a different entry name, use that entry's scoped credential reference rather than the legacy `${EXA_API_KEY}`. No changes to the Exa account are needed; fetch and agent runs are not registered.
 
+### Google OAuth connectors in `mcp.json`
+
+Use `"oauth": "google"` with either `url` or `serverUrl` (not both). The exact endpoint selects a trusted service profile. Gmail and Calendar share PKCE, token refresh and owner approval handling, **not grants**. Arbitrary endpoints, headers, OAuth scopes, credential locations and write operations cannot be selected by the flag. Existing Gmail entries and grants need no migration.
+
+For Calendar, enable the Calendar API and **Calendar MCP API** in your Google Cloud project, and configure an AI-agent web OAuth client with the redirect below. See [Google’s Calendar MCP setup](https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server). Place the web client JSON in `~/.jarvis/calendar/client.json` (file `0600`, directory `0700`; a separately configured Calendar client is fine). Do **not** copy the Gmail grant. Using the SSH forwarding command below, replace `src/gmail-consent.mjs` with `src/google-consent.mjs calendar`. Approve exactly `https://www.googleapis.com/auth/calendar.events.readonly`. The helper saves a separate `~/.jarvis/calendar/grant.json` and refuses to overwrite it.
+
+Copy the `calendar` entry from [`examples/mcp.json`](../examples/mcp.json) into your private catalog. `calendar__list_events` returns upcoming primary calendar events or a requested time range; `calendar__search_events` looks for a topic. Both return at most ten items. No event creation, updates, deletion or invitations. Run `pnpm mcp:check` to verify registration (not consent or calendar access). Publish the updated web UI if using web approvals, then coordinate a service restart. A live acceptance check is “What’s on my calendar tomorrow?” and, if Google asks, an owner approval on the active surface. An authorization failure is not an empty schedule.
+
 ### Read-only Gmail and Telegram approvals
 
 Use a Google **web** OAuth client configured for an AI-powered agent, with Gmail API and Gmail MCP enabled and the exact authorized redirect `http://127.0.0.1:18764/oauth/callback`. Place the downloaded client at `~/.jarvis/gmail/client.json` (0600; directory 0700). From the computer running your browser, open an interactive SSH session with port forwarding and start the one-time helper:

@@ -133,7 +133,7 @@ export async function reportTraces(dir = root) {
         }
         case 'telegram.delivery.start':
         case 'telegram.delivery.outcome': {
-          const kind = known(e.kind, ['answer', 'fallback', 'busy', 'gmail.permission', 'startup']);
+          const kind = known(e.kind, ['answer', 'fallback', 'busy', 'gmail.permission', 'calendar.permission', 'startup']);
           const key = [kind, e.promptId ?? e.chunkIndex ?? 0];
           const send = pair(sends, key);
           if (row.type === 'telegram.delivery.start') { delivery.started++; send.start = true; break; }
@@ -156,6 +156,7 @@ export async function reportTraces(dir = root) {
           break;
         }
         case 'telegram.format.fallback': delivery.formatFallbacks++; break;
+        case 'calendar.permission.decision':
         case 'gmail.permission.decision': delivery.approvalDecisions++; break;
       }
     }

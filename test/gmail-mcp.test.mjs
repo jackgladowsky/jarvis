@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createConfiguredGmailTools } from '../src/mcp/gmail-mcp.mjs';
+import { createGoogleTools } from '../src/mcp/google-mcp.mjs';
 import { withOwnerTurn } from '../src/owner-turn.mjs';
 import { guardTool } from '../src/turn-tools.mjs';
 
@@ -40,27 +40,53 @@ async function fixture(t, opts = {}) {
     token_uri: 'https://not-the-oauth-endpoint.invalid/token' } });
   if (opts.credentials !== false) {
     await saveClient();
-    await save(grantPath, { scope, refresh_token: secrets.refresh, access_token: 'never-use-stored-access-token' });
+    await save(grantPath, { scope: opts.scope ?? scope, refresh_token: secrets.refresh, access_token: 'never-use-stored-access-token' });
   }
   const events = [], requests = [], oauthRequests = [], unexpected = [];
   t.mock.method(globalThis, 'fetch', async (resource, init) => {
     const url = String(resource);
     if (url === oauthEndpoint) {
       oauthRequests.push({ redirect: init.redirect, method: init.method, body: Object.fromEntries(new URLSearchParams(init.body)) });
-      return opts.token ? opts.token() : Response.json({ access_token: secrets.access, token_type: 'Bearer', expires_in: 3600, scope });
+      return opts.token ? opts.token() : Response.json({ access_token: secrets.access, token_type: 'Bearer', expires_in: 3600, scope: opts.scope ?? scope });
     }
-    if (url !== endpoint) { unexpected.push(url); throw new Error('Refusing non-fixture URL'); }
+    if (url !== (opts.entry?.url ?? endpoint)) { unexpected.push(url); throw new Error('Refusing non-fixture URL'); }
     const rpc = JSON.parse(init.body);
     requests.push({ rpc, method: init.method, headers: new Headers(init.headers), redirect: init.redirect });
     const result = opts.call ? await opts.call(rpc, requests.length, init.signal) : mailbox;
     return result instanceof Response ? result : Response.json(envelope(rpc, result));
   });
   t.after(() => assert.deepEqual(unexpected, []));
-  const tools = createConfiguredGmailTools({ name: opts.server ?? 'gmail', enabled: true, adapter: 'gmail-readonly', url: endpoint, headers: {},
-    toolExposure: { search_threads: 'deferred', get_thread: 'deferred' } },
+  const tools = createGoogleTools({ name: opts.server ?? 'gmail', enabled: true, adapter: 'gmail-readonly', url: endpoint, headers: {},
+    toolExposure: { search_threads: 'deferred', get_thread: 'deferred' }, ...opts.entry },
     { dir, ask: opts.ask, record: opts.record ?? (async event => events.push(event)) });
   return { tools, search: tools[0], read: tools[1], requests, oauthRequests, events, dir, grantPath, clientPath, save, saveClient };
 }
+
+test('Calendar checks its own scope before refresh, preserves approval arguments and isolates other tools', async t => {
+  const entry = { name: 'agenda', adapter: 'calendar-readonly', url: 'https://calendarmcp.googleapis.com/mcp/v1', toolExposure: { list_events: 'deferred', search_events: 'deferred' } };
+  const calScope = 'https://www.googleapis.com/auth/calendar.events.readonly';
+  const prompts = [];
+  const f = await fixture(t, { entry, scope: calScope, call: (_, n) => n === 1 ? challenge() : { structuredContent: { events: [] } }, ask: req => { prompts.push(req); return 'ALLOW_ONCE'; } });
+  assert.equal(f.search.name, 'agenda__list_events');
+  await f.save(f.grantPath, { scope, refresh_token: secrets.refresh });
+  await assert.rejects(owner(() => f.search.execute('wrong-grant', {})), /Calendar authentication unavailable/);
+  assert.equal(f.oauthRequests.length, 0);
+  await f.save(f.grantPath, { scope: calScope, refresh_token: secrets.refresh });
+  await owner(async () => {
+    await assert.rejects(f.search.execute('extra', { calendarId: 'foreign' }), /Invalid/);
+    const result = await f.search.execute('cal', { startTime: '2026-12-01T09:00:00' });
+    assert.equal(result.details.provider, 'calendar');
+    for (const capability of ['gmail', 'other', 'memory']) {
+      const tool = guardTool({ name: 'fixture', execute: () => assert.fail() }, async () => {}, { capability });
+      await assert.rejects(tool.execute('other', {}), /cannot be mixed/);
+    }
+  });
+  await owner(() => f.read.execute('search', { query: 'fixture meeting' }));
+  assert.deepEqual(f.requests.map(r => r.rpc.params.arguments), [{ startTime: '2026-12-01T09:00:00', orderBy: 'startTime', pageSize: 10 }, { startTime: '2026-12-01T09:00:00', orderBy: 'startTime', pageSize: 10 }, { query: 'fixture meeting', pageSize: 10 }]);
+  assert.deepEqual(prompts[0].choices, choices);
+  assert.match(prompts[0].target, /Primary calendar/);
+  noSecrets(f.events);
+});
 
 function noSecrets(payload) {
   const text = JSON.stringify(payload);

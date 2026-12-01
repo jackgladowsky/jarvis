@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { googleProfiles } from '../mcp/google-profiles.mjs';
 import { currentOwnerTurn } from '../owner-turn.mjs';
 
+// Keep acknowledging old pre-restart callback keys, which cannot authorize new calls.
 const prefix = 'gmail:';
 const labels = new Map([
   ['ALLOW_ONCE', 'Allow once'],
@@ -9,6 +11,8 @@ const labels = new Map([
   ['DENY_ONCE', 'Deny'],
 ]);
 const introductions = new Map([
+  ['list_events', 'Google wants JARVIS to list events on your primary calendar.'],
+  ['search_events', 'Google wants JARVIS to search your primary calendar.'],
   ['get_thread', 'Google wants JARVIS to read a Gmail thread.'],
   ['search_threads', 'Google wants JARVIS to search your Gmail.'],
 ]);
@@ -20,7 +24,7 @@ async function bestEffort(fn) {
   catch { /* Transport and trace failures may contain private request data. */ }
 }
 
-export function createGmailButtons({ bot, ownerId, record, ttlMs = maxTtl }) {
+export function createGoogleButtons({ bot, ownerId, record, ttlMs = maxTtl }) {
   if (!positiveId(ownerId)) throw new Error('Expected a single positive Telegram owner ID');
   if (!Number.isInteger(ttlMs) || ttlMs < 1 || ttlMs > maxTtl) throw new Error('Invalid Gmail approval TTL');
 
@@ -51,7 +55,7 @@ export function createGmailButtons({ bot, ownerId, record, ttlMs = maxTtl }) {
     if (choice) challenge.resolve(choice);
     else {
       challenge.reject(new Error(`Gmail approval ${reason}`));
-      trace(challenge, { type: 'gmail.permission.failure', reason });
+      trace(challenge, { type: `${challenge.links.kind}.failure`, reason });
     }
     removeKeyboard(challenge.messageId);
   }
@@ -70,7 +74,7 @@ export function createGmailButtons({ bot, ownerId, record, ttlMs = maxTtl }) {
     // Claim before any I/O. Keep the expiry and abort hooks live during the write.
     challenge.claimed = true;
     const event = {
-      type: 'gmail.permission.decision', role: 'user', choice,
+      type: `${challenge.links.kind}.decision`, role: 'user', choice,
       callbackMessageId: challenge.messageId,
       ...(positiveId(updateId) && { updateId }),
     };
@@ -133,7 +137,9 @@ export function createGmailButtons({ bot, ownerId, record, ttlMs = maxTtl }) {
     const always = offered.has('ALLOW_TOOL_ALWAYS')
       ? '\n“Always allow this tool” covers future use of this same Google tool by JARVIS (read-only).'
       : '';
-    const intro = introductions.get(name) ?? 'Google wants JARVIS to use a Gmail tool.';
+    const profile = googleProfiles.find(p => Object.hasOwn(p.operations, name));
+    if (!profile) throw new Error('Unknown Google approval operation');
+    const intro = introductions.get(name) ?? `Google wants JARVIS to use a ${profile.label} tool.`;
     const expiry = ttlMs === maxTtl ? ' This card expires after 3 minutes or when the request ends, whichever comes first.' : '';
     const text = `${intro}\nRead-only request.${expiry}${always}\n\nOperation: ${name}\nTarget: ${target}`;
     if (text.length > 4096) throw new Error('Gmail approval prompt is too long');
@@ -145,7 +151,7 @@ export function createGmailButtons({ bot, ownerId, record, ttlMs = maxTtl }) {
     const challenge = {
       nonce, offered, signal, resolve, reject,
       turnActive: () => inTurn(currentOwnerTurn) === turn,
-      links: { ...turn, chatId: ownerId, toolCallId, toolName: name, promptId: randomUUID(), kind: 'gmail.permission' },
+      links: { ...turn, chatId: ownerId, toolCallId, toolName: name, promptId: randomUUID(), kind: `${profile.id}.permission` },
       deadline: performance.now() + ttlMs,
     };
     pending.set(nonce, challenge);

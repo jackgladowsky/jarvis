@@ -13,8 +13,9 @@ import { attachStartupNotice, greeting } from './telegram/startup-notice.mjs';
 import { selectNativeTools } from './native-tools.mjs';
 import { loadMcpConfig } from './mcp/mcp-config.mjs';
 import { createConfiguredMcpTools } from './mcp/configured-mcp.mjs';
-import { createConfiguredGmailTools, selectGmailEntry } from './mcp/configured-gmail.mjs';
-import { createGmailButtons } from './telegram/gmail-buttons.mjs';
+import { createGoogleTools } from './mcp/google-mcp.mjs';
+import { profileForEndpoint, selectedGoogleEntries } from './mcp/google-profiles.mjs';
+import { createGoogleButtons } from './telegram/google-buttons.mjs';
 import { createApprovalLane } from './telegram/approval-lane.mjs';
 import { archiveSession } from './trace/archive-session.mjs';
 import { createSessionTrace } from './trace/session-trace.mjs';
@@ -82,11 +83,11 @@ async function main() {
     env: process.env, record, onUnavailable: name => console.error(`Configured MCP unavailable: ${name}`) });
   tools.push(...configured);
   const bot = standalone ? undefined : new Bot(token);
-  const gmailEntry = selectGmailEntry(servers, process.env.JARVIS_GMAIL);
-  const lane = gmailEntry || process.env.JARVIS_WEB_ORIGIN ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
+  const googleEntries = selectedGoogleEntries(servers, process.env.JARVIS_GMAIL);
+  const lane = googleEntries.length || process.env.JARVIS_WEB_ORIGIN ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
   const approvals = standalone ? createWebApprovals({ owner, record }) : undefined;
-  const buttons = !standalone && gmailEntry ? createGmailButtons({ bot, ownerId: owner, record }) : undefined;
-  tools.push(...createConfiguredGmailTools(gmailEntry, { dir: join(dir, 'gmail'), record,
+  const buttons = !standalone && googleEntries.length ? createGoogleButtons({ bot, ownerId: owner, record }) : undefined;
+  for (const entry of googleEntries) tools.push(...createGoogleTools(entry, { dir: join(dir, profileForEndpoint(entry.url).id), record,
     ask: req => standalone ? approvals.ask(req) : lane.waitForTap(() => buttons.ask(req)) }));
   if (process.env.JARVIS_SEARCH_MEMORY !== 'off') {
     memory = createSearchMemory({ dir, ownerId: owner, sessionId, record,
@@ -148,7 +149,7 @@ async function main() {
   const stop = () => { web?.stop(); buttons?.close(); if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
   try {
-    await bot.start({ allowed_updates: gmailEntry ? ['message', 'callback_query'] : ['message'], onStart: info => { memory?.start(info.id); console.log('JARVIS v1 is polling for owner DMs.'); } });
+    await bot.start({ allowed_updates: googleEntries.length ? ['message', 'callback_query'] : ['message'], onStart: info => { memory?.start(info.id); console.log('JARVIS v1 is polling for owner DMs.'); } });
   } finally {
     buttons?.close();
     web?.stop();

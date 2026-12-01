@@ -164,6 +164,20 @@ test('Gmail is tied to its exact read-only adapter endpoint, independent of the 
   assert.deepEqual(entries[1].toolExposure, { get_thread: 'direct' });
 });
 
+test('Google OAuth selects only a pinned read-only profile and never a configurable destination or grant', async t => {
+  const { path, save, reject } = await fixture(t);
+  const serverUrl = 'https://calendarmcp.googleapis.com/mcp/v1';
+  const calendar = { serverUrl, oauth: 'google', exposure: 'hidden', toolExposure: { list_events: 'deferred' } };
+  await save({ mcpServers: { agenda: calendar, gmail: { url: gmail, oauth: 'google', exposure: 'hidden', toolExposure: { get_thread: 'deferred' } } } });
+  assert.deepEqual((await loadMcpConfig(path)).map(s => s.adapter), ['calendar-readonly', 'gmail-readonly']);
+  for (const overrides of [{ serverUrl: example }, { url: serverUrl }, { scope: 'calendar' }, { grant: '../gmail/grant.json' },
+    { adapter: 'standard' }, { oauth: true }, { toolExposure: { create_event: 'direct' } }, { headers: { Authorization: '${JARVIS_MCP_AGENDA_KEY}' } }]) {
+    await reject(wrap({ ...calendar, ...overrides }, 'agenda'));
+  }
+  await reject(wrap({ ...calendar, oauth: undefined, adapter: 'standard', serverUrl: 'https://CALENDARMCP.GOOGLEAPIS.COM.:443/mcp/v1self' }, 'other'));
+  await reject({ mcpServers: { agenda: calendar, second: calendar } });
+});
+
 test('requires an exact 0600 owner file, private parent, and no links or special files', async t => {
   const { dir, path, save } = await fixture(t);
   const unsafe = /trusted owner-only 0600 regular file/;

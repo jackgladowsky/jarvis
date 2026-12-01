@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { loadMcpConfig } from './mcp/mcp-config.mjs';
 import { createConfiguredMcpTools } from './mcp/configured-mcp.mjs';
-import { createConfiguredGmailTools, selectGmailEntry } from './mcp/configured-gmail.mjs';
+import { selectedGoogleEntries } from './mcp/google-profiles.mjs';
+import { createGoogleTools } from './mcp/google-mcp.mjs';
 
 try {
   const servers = await loadMcpConfig(join(homedir(), '.jarvis', 'mcp.json'));
@@ -15,7 +16,7 @@ try {
   for (const name of unavailable) console.error(`${name}: tool discovery incomplete or unavailable`);
   const expected = standard.reduce((count, server) => count + Object.keys(server.toolExposure).length, 0);
   if (unavailable.size || tools.length !== expected) process.exitCode = 1;
-  for (const tool of createConfiguredGmailTools(selectGmailEntry(servers, process.env.JARVIS_GMAIL), {})) {
+  for (const tool of selectedGoogleEntries(servers, process.env.JARVIS_GMAIL).flatMap(entry => createGoogleTools(entry, {}))) {
     console.log(`${tool.name}: ${tool.exposure} (protected adapter; not invoked)`);
   }
   if (!servers.some(s => s.enabled)) console.log('No enabled MCP servers.');

@@ -5,6 +5,7 @@ import { Entries, FindMessage, Fold, Icon, Mark, RichText } from './conversation
 import type { Message } from './conversation';
 import './style.css';
 
+const permissionTitle: Record<string, string> = { get_thread: 'Read Gmail thread?', search_threads: 'Search Gmail?', list_events: 'List primary calendar events?', search_events: 'Search primary calendar?' };
 const choiceLabels = { ALLOW_ONCE: 'Allow once', DENY_ONCE: 'Deny', ALLOW_TOOL_ALWAYS: 'Always allow this tool' };
 type Choice = keyof typeof choiceLabels;
 type Approval = { id: string; name: string; target: string; choices: Choice[] };
@@ -166,7 +167,7 @@ function App() {
         </div>}
       </div>
       <div className="dock-wrap"><div className="dock">{away && <button className="latest" type="button" onClick={latest}><Icon name="down" /> Latest messages</button>}{error && <p className="error" role="alert">{error}</p>}
-        {cards.map(card => <section className="permission" aria-label="Gmail permission" key={card.id}><strong>{card.name === 'get_thread' ? 'Read Gmail thread?' : 'Search Gmail?'}</strong><p><code dir="auto">{card.target}</code></p>
+        {cards.map(card => <section className="permission" aria-label="Google permission" key={card.id}><strong>{permissionTitle[card.name] ?? card.name}</strong><p><code dir="auto">{card.target}</code></p>
           <small>Read-only · {card.choices.includes('ALLOW_TOOL_ALWAYS') ? 'Always allow applies to future uses of this Google tool.' : 'This decision applies to this request.'}</small>
           <div>{card.choices.map(c => <button disabled={!!deciding} type="button" key={c} onClick={() => void decide(card.id, c)}>{choiceLabels[c]}</button>)}</div></section>)}
         {target && <div className="reply-preview"><span>Reply to {target.role === 'user' ? 'you' : 'Jarvis'} · {target.text.slice(0, 120)}</span><button aria-label="Cancel reply" onClick={() => setTarget(null)}><Icon name="close" /></button></div>}

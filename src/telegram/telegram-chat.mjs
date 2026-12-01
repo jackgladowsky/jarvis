@@ -99,7 +99,7 @@ export function attachOwnerChat(bot, ownerId, session, { record, lane, restore, 
       const turn = currentOwnerTurn();
       await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, botId: ctx.me?.id, updateId: ctx.update?.update_id,
         message: ctx.message, text: ctx.message.text, status: 'busy' });
-      await deliver(ctx, record, turn, 'Your earlier request is still open. If there’s a Gmail prompt, use its buttons. Please resend this message after the reply.', 'busy');
+      await deliver(ctx, record, turn, 'Your earlier request is still open. If there’s a Google approval prompt, use its buttons. Please resend this message after the reply.', 'busy');
     }));
   });
 }

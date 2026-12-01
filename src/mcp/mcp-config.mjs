@@ -2,15 +2,14 @@ import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { localMcpToolName } from './mcp-tool-names.mjs';
-import { gmailEndpoint, gmailOperations } from './gmail-operations.mjs';
+import { googleProfiles, profileForEndpoint, protectedGoogleHost } from './google-profiles.mjs';
 
 const limit = 64 * 1024;
 const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const fileFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
-const gmailHost = new URL(gmailEndpoint).hostname;
 const exaHost = 'mcp.exa.ai';
 const exaEndpoint = `https://${exaHost}/mcp?tools=web_search_exa`;
-const serverFields = new Set(['url', 'enabled', 'exposure', 'headers', 'toolExposure', 'adapter']);
+const serverFields = new Set(['url', 'enabled', 'exposure', 'headers', 'toolExposure', 'adapter', 'oauth', 'serverUrl']);
 const reservedNames = new Set(['prototype', ...Object.getOwnPropertyNames(Object.prototype).map(name => name.toLowerCase())]);
 const transportHeaders = new Set(['host', 'connection', 'transfer-encoding', 'content-length', 'upgrade', 'te',
   'trailer', 'keep-alive', 'forwarded', 'mcp-session-id', 'mcp-protocol-version', 'mcp-method', 'mcp-name']);
@@ -148,15 +147,19 @@ function normalize(config) {
   if (!object(config) || Object.keys(config).length !== 1 || !Object.hasOwn(config, 'mcpServers') || !object(config.mcpServers)) {
     throw invalid('expected only an mcpServers object');
   }
-  let enabledGmail = false;
+  const enabledProfiles = new Set();
   return Object.entries(config.mcpServers).map(([name, server]) => {
     // Underscores in remote names are single separators. Server IDs use no
     // underscores so JARVIS_MCP_<SERVER>_ namespaces cannot overlap.
     if (!localMcpToolName(name, 'x') || !object(server) ||
         Object.keys(server).some(key => !serverFields.has(key))) throw invalid('unsafe server name or unsupported server field');
-    const { url: rawUrl, enabled = true, exposure, headers: rawHeaders, toolExposure,
-      adapter = rawUrl === gmailEndpoint ? 'gmail-readonly' : 'standard' } = server;
-    if (typeof enabled !== 'boolean' || exposure !== 'hidden' || !['standard', 'gmail-readonly'].includes(adapter)) {
+    if ('url' in server && 'serverUrl' in server) throw invalid('specify only one endpoint');
+    const rawUrl = server.url ?? server.serverUrl;
+    const profile = profileForEndpoint(rawUrl);
+    if ('oauth' in server && (server.oauth !== 'google' || !profile || 'adapter' in server)) throw invalid('unsupported OAuth configuration');
+    const { enabled = true, exposure, headers: rawHeaders, toolExposure,
+      adapter = profile ? `${profile.id}-readonly` : 'standard' } = server;
+    if (typeof enabled !== 'boolean' || exposure !== 'hidden' || (adapter !== 'standard' && !googleProfiles.some(p => adapter === `${p.id}-readonly`))) {
       throw invalid('expected hidden exposure, a boolean enabled flag and a supported adapter');
     }
     if (!object(toolExposure)) throw invalid('expected an exact toolExposure allowlist');
@@ -169,13 +172,16 @@ function normalize(config) {
       throw invalid('Exa requires its exact search endpoint');
     }
     const headers = headersFor(rawHeaders, name, rawUrl);
-    if (adapter === 'gmail-readonly') {
-      if (rawUrl !== gmailEndpoint || Object.keys(headers).length !== 0 || tools.some(([tool]) => !Object.hasOwn(gmailOperations, tool))) {
-        throw invalid('Gmail requires its exact endpoint, no headers, and read-only tools');
+    const reserved = googleProfiles.find(p => p.id === name);
+    if (reserved && reserved !== profile) throw invalid(`${reserved.label} requires its read-only adapter`);
+    if (adapter !== 'standard') {
+      const policy = googleProfiles.find(p => adapter === `${p.id}-readonly`);
+      if (profile !== policy || Object.keys(headers).length || tools.some(([tool]) => !Object.hasOwn(policy.operations, tool))) {
+        throw invalid(`${policy.label} requires its exact endpoint, no headers, and read-only tools`);
       }
-      if (enabled && enabledGmail) throw invalid('only one enabled Gmail entry is supported');
-      if (enabled) enabledGmail = true;
-    } else if (name === 'gmail' || withinHost(host, gmailHost)) throw invalid('Gmail requires its read-only adapter');
+      if (enabled && enabledProfiles.has(policy.id)) throw invalid(`only one enabled ${policy.label} entry is supported`);
+      if (enabled) enabledProfiles.add(policy.id);
+    } else if (protectedGoogleHost(host)) throw invalid('Google endpoint requires its read-only adapter');
     return { name, url: url.href, headers, toolExposure, enabled, adapter };
   });
 }
