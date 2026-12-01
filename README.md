@@ -31,5 +31,6 @@ Private configuration, credentials, workspace, and traces live **outside the che
 
 - [Setup and operation](docs/setup.md): Telegram, host access, MCP, Gmail consent, and migration.
 - [Trace inspection](docs/traces.md): reconstruct a delivered reply or check session health.
+- [Conversation memory proposal](docs/memory.md): restart continuity, semantic recall, and what a subagent may see.
 - [Product design](docs/design.md) and [development roadmap](docs/roadmap.md): intended behavior and acceptance tests.
 - [Contributing](CONTRIBUTING.md) and [security](SECURITY.md).

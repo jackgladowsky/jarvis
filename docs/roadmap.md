@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Next: conversation continuity.** After a restart, a reply to an older Telegram summary should identify the right source without re-running the original tools. Start with confirmed delivery receipts and the existing traces; check Gmail again only for questions about what changed. Then add correctable preferences, commitments, and private follow-ups.
+**Next: [conversation memory](memory.md).** After a restart, a reply to an older Telegram summary should identify the right source without re-running the original tools. Start with confirmed delivery receipts and the existing traces; check Gmail again only for questions about what changed. Then add correctable preferences, commitments, and private follow-ups.
 
 ## Original rollout plan
 
