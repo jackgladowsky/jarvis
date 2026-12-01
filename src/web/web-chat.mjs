@@ -36,12 +36,12 @@ export function webTurn({ lane, session, append, sync, record, mirror }) {
         if (delta?.type === 'text_delta' && delta.delta) emit('delta', { text: delta.delta });
       });
       const timer = setTimeout(() => void session.abort().catch(() => {}), 120_000).unref();
-      let result;
-      try { result = await withWebTrace(runId, () => answer(session, text)); }
+      let result, activity;
+      try { result = await withWebTrace(runId, () => answer(session, text, snapshot => { activity = snapshot; })); }
       finally { clearTimeout(timer); unsubscribe(); }
       const modelLink = traceMessageLink(session.messages.at(-1));
       await audit({ type: 'model.answer', role: 'assistant', ...modelLink, status: 'ok', text: result });
-      const reply = append({ ...link, role: 'assistant', text: result });
+      const reply = append({ ...link, role: 'assistant', text: result, activity });
       // The browser may disconnect while Pi runs. A stored result is not a
       // delivery receipt; it is visible the next time history is opened.
       await audit({ type: 'web.reply.stored', role: 'assistant', ...modelLink, historyId: reply.id });

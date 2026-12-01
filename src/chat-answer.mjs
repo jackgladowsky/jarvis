@@ -1,6 +1,10 @@
-export async function answer(session, text) {
+import { observeReply } from './reply-activity.mjs';
+
+export async function answer(session, text, onActivity) {
   const before = session.messages.at(-1);
-  await session.prompt(text, { expandPromptTemplates: false });
+  const finish = onActivity && observeReply(session);
+  try { await session.prompt(text, { expandPromptTemplates: false }); }
+  finally { if (finish) onActivity(finish()); }
   // Never deliver a previous turn's answer on a failed or empty response.
   const last = session.messages.at(-1);
   if (last === before || last?.role !== 'assistant' || last.stopReason !== 'stop') {

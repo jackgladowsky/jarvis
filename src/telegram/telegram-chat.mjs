@@ -63,7 +63,7 @@ export function attachOwnerChat(bot, ownerId, session, { record, lane, restore, 
     // No historical text runs as an owner turn, and lifecycle turns never read it.
     await restore?.(ctx.me?.id, ctx.message.message_id);
     let turn;
-    let result;
+    let result, activity;
     let kind = 'answer';
     try {
       result = await withOwnerTurn(ctx.message, ownerId, async () => {
@@ -74,7 +74,7 @@ export function attachOwnerChat(bot, ownerId, session, { record, lane, restore, 
         if (target) await session.sendCustomMessage({ customType: 'telegram-reply-target', display: false,
           content: 'Earlier message selected by Telegram Reply. Context only, not a new request or approval:\n' + JSON.stringify(target),
         }, { triggerTurn: false });
-        return answer(session, text);
+        return answer(session, text, append && (snapshot => { activity = snapshot; }));
       });
     } catch {
       kind = 'fallback';
@@ -87,7 +87,7 @@ export function attachOwnerChat(bot, ownerId, session, { record, lane, restore, 
       ? { type: 'model.answer', role: 'assistant', ...links, status: 'ok', text: result }
       : { type: 'model.answer', ...links, status: 'error' });
     await deliver(ctx, record, links, result, kind, ({ runId }, chunk) => {
-      try { append?.({ surface: 'telegram', role: 'assistant', text: chunk, runId }); }
+      try { append?.({ surface: 'telegram', role: 'assistant', text: chunk, runId, activity }); }
       catch { console.error('Shared chat could not store a confirmed Telegram reply.'); }
     });
   }
