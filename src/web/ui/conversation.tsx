@@ -4,7 +4,8 @@ import type { Components } from 'react-markdown';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-export type Message = { id: number; role: 'user' | 'assistant'; surface: 'web' | 'telegram'; text: string; time: string };
+type Activity = { durationMs: number; count: number; tools: { name: string; status: 'done' | 'error' | 'unconfirmed' }[] };
+export type Message = { activity?: Activity; id: number; role: 'user' | 'assistant'; surface: 'web' | 'telegram'; text: string; time: string };
 type Glyph = 'send' | 'search' | 'logout' | 'down' | 'close' | 'copy' | 'check';
 const paths: Record<Glyph, string> = {
   send: 'M12 19V5m-6 6 6-6 6 6', down: 'M12 5v14m-6-6 6 6 6-6', search: 'M16 16l4 4M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z',
@@ -60,11 +61,26 @@ function CopyButton({ text, kind = 'reply' }: { text: string; kind?: 'reply' | '
     try { await navigator.clipboard.writeText(text); set('copied'); } catch { set('error'); }
   }}><Icon name={state === 'copied' ? 'check' : 'copy'} /><span role="status">{state !== 'idle' ? label : kind === 'code' ? 'Copy' : ''}</span></button>;
 }
+const toolLabels = new Map(Object.entries({ search_memory: 'Search conversation history', jarvis_bash: 'Run host command',
+  jarvis_read: 'Read file', tool_search: 'Find tools', exa__web_search_exa: 'Search the web',
+  gmail__search_threads: 'Search Gmail', gmail__get_thread: 'Read Gmail thread' }));
+function ReplyActivity({ activity: a }: { activity?: Activity }) {
+  const elapsed = a && (a.durationMs < 1000 ? `${a.durationMs} ms` : `${(a.durationMs / 1000).toFixed(1)} s`);
+  const count = a && `${a.count} tool ${a.count === 1 ? 'call' : 'calls'}`;
+  return <details className="activity"><summary>Activity{a && <small>{a.count ? count : elapsed}</small>}</summary>
+    <div className="activity-body">{!a ? 'No activity record for this message.' : <>
+      <p>{a.count ? `${count} during this reply · ${elapsed}` : `Answered without calling tools · ${elapsed}`}</p>
+      {a.tools.length > 0 && <ol>{a.tools.map((tool, i) => <li key={i}><span title={tool.name}>{toolLabels.get(tool.name) ?? tool.name}</span>
+        <small data-status={tool.status}>{tool.status === 'done' ? 'Completed' : tool.status === 'error' ? 'Failed' : 'Not confirmed'}</small></li>)}</ol>}
+      {a.count > a.tools.length && <p>+{a.count - a.tools.length} more calls</p>}
+    </>}</div>
+  </details>;
+}
 const Entry = memo(function Entry({ m }: { m: Message }) {
   return <article id={`message-${m.id}`} tabIndex={-1} className={`message ${m.role}`}>
     <div className="byline">{m.role === 'assistant' && <Mark />}<b>{m.role === 'assistant' ? 'Jarvis' : 'You'}</b><Clock time={m.time} />{m.surface === 'telegram' && <span className="source">Telegram</span>}</div>
     <div className="message-text">{m.role === 'assistant' ? <RichText text={m.text} /> : m.text}</div>
-    {m.role === 'assistant' && <CopyButton text={m.text} />}
+    {m.role === 'assistant' && <div className="reply-footer"><ReplyActivity activity={m.activity} /><CopyButton text={m.text} /></div>}
   </article>;
 });
 export const Entries = memo(function Entries({ messages }: { messages: Message[] }) {

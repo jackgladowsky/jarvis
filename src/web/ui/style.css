@@ -105,6 +105,18 @@ time, .source { color: var(--secondary); font-size: 10px; }
 .copy svg { width: 13px; height: 13px; }
 .copy span:empty { display: none; }
 @media (hover:hover) { .copy { opacity: 0; } .message:hover .copy, .message:focus-within .copy { opacity: 1; } }
+.reply-footer { display: flex; align-items: flex-start; gap: 12px; margin-top: 3px; }
+.activity { min-width: 0; max-width: min(100%, 48ch); color: var(--muted); font-size: 12px; }
+.activity summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 7px; min-height: 32px; border-radius: 4px; }
+.activity summary::-webkit-details-marker { display: none; }
+.activity summary::before { content: ''; width: 5px; height: 5px; border: solid currentColor; border-width: 1px 1px 0 0; transform: rotate(45deg); transition: transform .15s; }
+.activity[open] summary::before { transform: rotate(135deg); }
+.activity summary:is(:hover,:focus-visible), .activity[open] summary { color: var(--text); }
+.activity small { font: 10px var(--mono); color: var(--secondary); }
+.activity-body { margin: 1px 0 7px 3px; padding: 4px 0 4px 12px; border-left: 1px solid var(--line); line-height: 1.6; }
+.activity-body ol { list-style: none; padding: 0; margin: 4px 0 0; }
+.activity-body li { display: flex; align-items: baseline; gap: 16px; justify-content: space-between; overflow-wrap: anywhere; }
+.activity-body small { white-space: nowrap; }.activity-body [data-status=error] { color: var(--copper); }
 .streaming::after { content: ''; display: block; width: 13px; height: 2px; margin-top: 6px; background: var(--copper); animation: breathe .95s ease-in-out infinite; }
 .waiting { display: flex; align-items: center; gap: 3px; height: 26px; color: var(--muted); }
 .waiting i { width: 3px; height: 10px; background: var(--copper); animation: meter 1s ease-in-out infinite alternate; }

@@ -32,7 +32,7 @@ const app = createServer(async (req, res) => {
     res.write(JSON.stringify({ type: 'accepted', message }) + '\n');
     const partial = 'A **formatted reply** with [a source](https://example.com).\n\n```js\nconst tag = "<b>";';
     res.write(JSON.stringify({ type: 'delta', text: partial }) + '\n'); await delay(950);
-    const answer = row(partial + '\n```\n\n| Key | Value |\n| --- | --- |\n| Mode | `test` |\n\n- [x] Done\n\n![remote](https://example.com/pixel.png)', 'assistant'); messages.push(answer);
+    const answer = row(partial + '\n```\n\n| Key | Value |\n| --- | --- |\n| Mode | `test` |\n\n- [x] Done\n\n![remote](https://example.com/pixel.png)', 'assistant'); answer.activity = { count: 0, durationMs: 420, tools: [] }; messages.push(answer);
     return res.end(JSON.stringify({ type: 'done', message: answer }) + '\n');
   }
   if (req.url === '/jarvis/api/logout') { authenticated = false; return send({}); }
@@ -80,13 +80,17 @@ try {
   await ev("document.querySelector('button[aria-label=\"Copy code\"]').click()"); await shown('Copied');
   const clipboard = await cdp('Runtime.evaluate', { expression: 'navigator.clipboard.readText()', awaitPromise: true, returnByValue: true });
   assert.equal(clipboard.result.value, 'const tag = "<b>";');
+  assert.equal(await ev("document.querySelector('.assistant details').open"), false);
+  await ev("document.querySelector('.assistant summary').click()"); await shown('Answered without calling tools');
+  await ev("document.querySelector('.assistant summary').click()");
   await wait(() => subscribers.size); await delay(240); await screenshot('desktop-chat');
   for (let i = 0; i < 24; i++) {
-    const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); messages.push(m);
+    const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); m.activity = { count: 1, durationMs: 1380, tools: [{ name: 'search_memory', status: 'done' }] }; messages.push(m);
     for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(m)}\n\n`);
   }
   const chatStartsAtMast = () => ev("Math.abs(document.querySelector('.scroll').getBoundingClientRect().top - document.querySelector('.mast').getBoundingClientRect().bottom) < 1");
-  await shown('Note 23.'); assert.equal(await chatStartsAtMast(), true);
+  await shown('Note 23.'); await ev("document.querySelector('.thread article:last-child summary').click()"); await shown('Search conversation history');
+  await ev("document.querySelector('.thread article:last-child summary').click()"); assert.equal(await chatStartsAtMast(), true);
   await size(390, 844, true); assert.equal(await chatStartsAtMast(), true); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
   await ev("document.querySelector('.find-button').click()"); await shown('Find a message');
