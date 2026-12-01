@@ -12,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const profile = await mkdtemp(join(tmpdir(), 'jarvis-ui-check-'));
 const dist = resolve(process.argv[2] || 'dist/web-preview');
 const approval = Promise.withResolvers();
+let decisionPosts = 0;
 const date = new Date().toISOString();
 let messages = [], authenticated = false, subscribers = new Set();
 const row = (text, role, surface = 'web') => ({ id: messages.length + 1, text, role, time: date, surface });
@@ -27,6 +28,7 @@ const app = createServer(async (req, res) => {
     subscribers.add(res); res.once('close', () => subscribers.delete(res)); return;
   }
   if (req.url === '/jarvis/api/approval') {
+    decisionPosts++;
     let body = ''; for await (const chunk of req) body += chunk;
     if (body !== JSON.stringify({ id: 'fixture', choice: 'DENY_ONCE' })) { res.writeHead(409).end(); return; }
     for (const sub of subscribers) sub.write('event: approvals\ndata: []\n\n');
@@ -37,7 +39,14 @@ const app = createServer(async (req, res) => {
     const message = row(JSON.parse(body).text, 'user'); messages.push(message);
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
     res.write(JSON.stringify({ type: 'accepted', message }) + '\n');
-    for (const sub of subscribers) sub.write(`event: approvals\ndata: ${JSON.stringify([{ id: 'fixture', name: 'search_threads', target: '<sample target>', choices: ['ALLOW_ONCE','DENY_ONCE'] }])}\n\n`);
+    const expire = message.text === 'Let it expire';
+    const card = { id: expire ? 'expires' : 'fixture', name: 'search_threads', target: '<sample target>', choices: ['ALLOW_ONCE','DENY_ONCE'], expiresAt: Date.now() + (expire ? 750 : 60_000) };
+    for (const sub of subscribers) sub.write(`event: approvals\ndata: ${JSON.stringify([card])}\n\n`);
+    if (expire) { // Deliberately omit the removal SSE, like a stalled event stream.
+      await delay(850);
+      const answer = row('The request expired.', 'assistant'); messages.push(answer);
+      return res.end(JSON.stringify({ type: 'done', message: answer }) + '\n');
+    }
     await approval.promise;
     const partial = 'A **formatted reply** with [a source](https://example.com).\n\n```js\nconst tag = "<b>";';
     res.write(JSON.stringify({ type: 'delta', text: partial }) + '\n'); await delay(950);
@@ -79,7 +88,10 @@ try {
   await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
   await ev("document.querySelector('form button').click()"); await shown('Start a conversation.');
   await ev("document.querySelector('.empty button').click()"); assert.equal(await ev('document.activeElement.tagName'), 'TEXTAREA');
-  await wait(() => subscribers.size); await cdp('Input.insertText', { text: 'First message' }); await ev("document.querySelector('.send').click()");
+  await wait(() => subscribers.size); await cdp('Input.insertText', { text: 'Let it expire' }); await ev("document.querySelector('.send').click()");
+  await shown('Closes automatically'); await wait(() => ev("!document.querySelector('.permission')"));
+  await shown('The request expired.'); assert.equal(decisionPosts, 0);
+  await ev("document.querySelector('textarea').focus()"); await cdp('Input.insertText', { text: 'First message' }); await ev("document.querySelector('.send').click()");
   await shown('Search Gmail?'); await shown('<sample target>'); await ev("Array.from(document.querySelectorAll('.permission button')).find(b => b.textContent === 'Deny').click()");
   await wait(() => ev("document.querySelector('.streaming .code-block pre code')?.textContent === 'const tag = \"<b>\";' && document.querySelector('.streaming strong')?.textContent === 'formatted reply'"));
   await wait(() => ev("document.querySelector('.assistant table td code')?.textContent === 'test'"));
@@ -90,9 +102,9 @@ try {
   await ev("document.querySelector('button[aria-label=\"Copy code\"]').click()"); await shown('Copied');
   const clipboard = await cdp('Runtime.evaluate', { expression: 'navigator.clipboard.readText()', awaitPromise: true, returnByValue: true });
   assert.equal(clipboard.result.value, 'const tag = "<b>";');
-  assert.equal(await ev("document.querySelector('.assistant details').open"), false);
-  await ev("document.querySelector('.assistant summary').click()"); await shown('Answered without calling tools');
-  await ev("document.querySelector('.assistant summary').click()");
+  assert.equal(await ev("document.querySelector('.assistant:last-child details').open"), false);
+  await ev("document.querySelector('.assistant:last-child summary').click()"); await shown('Answered without calling tools');
+  await ev("document.querySelector('.assistant:last-child summary').click()");
   await wait(() => subscribers.size); await delay(240); await screenshot('desktop-chat');
   for (let i = 0; i < 24; i++) {
     const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); m.activity = { count: 1, durationMs: 1380, tools: [{ name: 'search_memory', status: 'done' }] }; messages.push(m);

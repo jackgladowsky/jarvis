@@ -8,7 +8,7 @@ import './style.css';
 const permissionTitle: Record<string, string> = { create_event: 'Create calendar event?', update_event: 'Move calendar event?', delete_event: 'Delete calendar event?', get_thread: 'Read Gmail thread?', search_threads: 'Search Gmail?', list_events: 'List primary calendar events?', search_events: 'Search primary calendar?' };
 const choiceLabels = { ALLOW_ONCE: 'Allow once', DENY_ONCE: 'Deny', ALLOW_TOOL_ALWAYS: 'Always allow this tool' };
 type Choice = keyof typeof choiceLabels;
-type Approval = { id: string; name: string; target: string; write?: boolean; local?: boolean; choices: Choice[] };
+type Approval = { id: string; name: string; target: string; expiresAt: number; write?: boolean; local?: boolean; choices: Choice[] };
 type StreamEvent = { type: 'accepted' | 'done'; message: Message } | { type: 'delta'; text: string } | { type: 'error' | 'warning'; error: string };
 const request = (name: string, payload?: unknown) => fetch(`./api/${name}`, payload === undefined ? undefined : {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
@@ -59,7 +59,9 @@ function App() {
     let active = true;
     const events = new EventSource('./api/events');
     const lock = () => { if (active) { events.close(); setMessages([]); setView('locked'); } };
-    events.addEventListener('approvals', e => { if (active) setCards(JSON.parse(e.data)); });
+    events.addEventListener('approvals', e => {
+      if (active) setCards((JSON.parse(e.data) as Approval[]).filter(c => Number.isFinite(c.expiresAt) && c.expiresAt > Date.now()));
+    });
     events.addEventListener('snapshot', e => {
       if (!active) return;
       setMessages(JSON.parse(e.data)); setLive(true);
@@ -76,10 +78,26 @@ function App() {
     };
     return () => { active = false; events.close(); setLive(false); };
   }, [view]);
+  // Expiry is not an owner decision. Remove stale UI even if the stream stalls
+  // or a sleeping tab misses the removal. Only the server can release the turn.
+  useEffect(() => {
+    if (!cards.length) return;
+    const prune = () => setCards(current => {
+      const fresh = current.filter(c => c.expiresAt > Date.now());
+      return fresh.length === current.length ? current : fresh;
+    });
+    const timer = window.setTimeout(prune, Math.max(0, Math.min(...cards.map(c => c.expiresAt)) - Date.now()));
+    document.addEventListener('visibilitychange', prune);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', prune); };
+  }, [cards]);
   async function decide(id: string, choice: Choice, writeShown?: boolean) {
     if (deciding) return;
     setDeciding(id); setError('');
-    try { await requireOk(await request('approval', { id, choice, writeShown })); setCards(old => old.filter(c => c.id !== id)); }
+    try {
+      const res = await request('approval', { id, choice, writeShown });
+      if (res.ok || res.status === 409) setCards(old => old.filter(c => c.id !== id));
+      await requireOk(res);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t record that decision.'); }
     finally { setDeciding(''); }
   }
@@ -169,6 +187,7 @@ function App() {
       <div className="dock-wrap"><div className="dock">{away && <button className="latest" type="button" onClick={latest}><Icon name="down" /> Latest messages</button>}{error && <p className="error" role="alert">{error}</p>}
         {cards.map(card => <section className="permission" aria-label="Google permission" key={card.id}><strong>{permissionTitle[card.name] ?? card.name}</strong><p><code dir="auto">{card.target}</code></p>
           <small>{card.write ? `${card.local ? 'JARVIS confirmation' : 'Google approval'} · Changes the calendar; guests may be notified` : 'Read-only'} · {card.choices.includes('ALLOW_TOOL_ALWAYS') ? 'Always allow applies to future uses of this Google tool.' : 'This decision applies to this request.'}</small>
+          <small>Closes automatically at {new Date(card.expiresAt).toLocaleTimeString()} if you don’t choose.</small>
           <div>{card.choices.map(c => <button disabled={!!deciding} type="button" key={c} onClick={() => void decide(card.id, c, card.write)}>{choiceLabels[c]}</button>)}</div></section>)}
         {target && <div className="reply-preview"><span>Reply to {target.role === 'user' ? 'you' : 'Jarvis'} · {target.text.slice(0, 120)}</span><button aria-label="Cancel reply" onClick={() => setTarget(null)}><Icon name="close" /></button></div>}
         <form className="composer" onSubmit={send}><textarea ref={composer} aria-label="Message Jarvis" placeholder="Message Jarvis…" rows={1} maxLength={4000} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => {

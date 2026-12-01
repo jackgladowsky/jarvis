@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createApprovalLane } from '../src/telegram/approval-lane.mjs';
 import { createWebApprovals } from '../src/web/approvals.mjs';
 import { withWebOwnerTurn, currentOwnerTurn } from '../src/owner-turn.mjs';
 
@@ -33,6 +34,20 @@ test('Calendar card is restricted to the allowed operation, choices and current 
   assert.equal(await a.decide(card.id, 'DENY_ONCE'), true);
   assert.equal(await pending, 'DENY_ONCE');
   assert.equal(events[0].type, 'calendar.permission.decision');
+});
+
+test('an unattended expiry releases the lane, publishes removal and never grants or denies the next request', async () => {
+  const lane = createApprovalLane(), decisions = [], snapshots = [], a = createWebApprovals({ owner, ttl: 40, record: async e => decisions.push(e) });
+  a.subscribe(cards => snapshots.push(cards));
+  const ask = id => lane.run(() => withWebOwnerTurn(owner, id, () => a.ask(request)), () => assert.fail('lane still busy'));
+  await assert.rejects(ask('first'), /permission request ended/);
+  const stale = snapshots[0][0];
+  assert.deepEqual(snapshots.at(-1), []); assert.deepEqual(decisions, []);
+  const next = ask('second'); await Promise.resolve();
+  const [fresh] = a.list(); assert.notEqual(fresh.id, stale.id);
+  assert.equal(await a.decide(stale.id, 'ALLOW_ONCE'), false);
+  assert.equal(await a.decide(fresh.id, 'ALLOW_ONCE'), true); assert.equal(await next, 'ALLOW_ONCE');
+  assert.deepEqual(decisions.map(d => d.runId), ['second']);
 });
 
 test('closed, aborted, expired or unrecorded cards cannot grant permission', async () => {
