@@ -2,15 +2,14 @@ import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { localMcpToolName } from './mcp-tool-names.mjs';
+import { gmailEndpoint, gmailOperations } from './gmail-operations.mjs';
 
 const limit = 64 * 1024;
 const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const fileFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
-const gmailHost = 'gmailmcp.googleapis.com';
-const gmailEndpoint = `https://${gmailHost}/mcp/v1`;
+const gmailHost = new URL(gmailEndpoint).hostname;
 const exaHost = 'mcp.exa.ai';
 const exaEndpoint = `https://${exaHost}/mcp?tools=web_search_exa`;
-const gmailTools = new Set(['search_threads', 'get_thread']);
 const serverFields = new Set(['url', 'enabled', 'exposure', 'headers', 'toolExposure', 'adapter']);
 const reservedNames = new Set(['prototype', ...Object.getOwnPropertyNames(Object.prototype).map(name => name.toLowerCase())]);
 const transportHeaders = new Set(['host', 'connection', 'transfer-encoding', 'content-length', 'upgrade', 'te',
@@ -155,7 +154,8 @@ function normalize(config) {
     // underscores so JARVIS_MCP_<SERVER>_ namespaces cannot overlap.
     if (!localMcpToolName(name, 'x') || !object(server) ||
         Object.keys(server).some(key => !serverFields.has(key))) throw invalid('unsafe server name or unsupported server field');
-    const { url: rawUrl, enabled = true, exposure, headers: rawHeaders, toolExposure, adapter = 'standard' } = server;
+    const { url: rawUrl, enabled = true, exposure, headers: rawHeaders, toolExposure,
+      adapter = rawUrl === gmailEndpoint ? 'gmail-readonly' : 'standard' } = server;
     if (typeof enabled !== 'boolean' || exposure !== 'hidden' || !['standard', 'gmail-readonly'].includes(adapter)) {
       throw invalid('expected hidden exposure, a boolean enabled flag and a supported adapter');
     }
@@ -165,17 +165,17 @@ function normalize(config) {
 
     const url = endpoint(rawUrl, name, toolExposure, enabled);
     const host = url.hostname.replace(/\.+$/, '');
-    if ((name === 'exa' || withinHost(host, exaHost)) && (name !== 'exa' || rawUrl !== exaEndpoint)) {
-      throw invalid('Exa requires its reserved server name and exact endpoint');
+    if ((name === 'exa' || withinHost(host, exaHost)) && rawUrl !== exaEndpoint) {
+      throw invalid('Exa requires its exact search endpoint');
     }
     const headers = headersFor(rawHeaders, name, rawUrl);
     if (adapter === 'gmail-readonly') {
-      if (rawUrl !== gmailEndpoint || Object.keys(headers).length !== 0 || tools.some(([tool]) => !gmailTools.has(tool))) {
+      if (rawUrl !== gmailEndpoint || Object.keys(headers).length !== 0 || tools.some(([tool]) => !Object.hasOwn(gmailOperations, tool))) {
         throw invalid('Gmail requires its exact endpoint, no headers, and read-only tools');
       }
       if (enabled && enabledGmail) throw invalid('only one enabled Gmail entry is supported');
       if (enabled) enabledGmail = true;
-    } else if (withinHost(host, gmailHost)) throw invalid('Gmail requires its read-only adapter');
+    } else if (name === 'gmail' || withinHost(host, gmailHost)) throw invalid('Gmail requires its read-only adapter');
     return { name, url: url.href, headers, toolExposure, enabled, adapter };
   });
 }

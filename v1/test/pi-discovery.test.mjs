@@ -12,8 +12,8 @@ import { guardTool } from '../src/turn-tools.mjs';
 const ownerId = 41;
 const dm = { message_id: 12, chat: { type: 'private', id: ownerId }, from: { id: ownerId, is_bot: false }, text: 'Look it up.' };
 const lookupName = 'fixture__lookup-item';
-const webName = 'jarvis_web_search';
-const mailName = 'jarvis_gmail_read';
+const webName = 'public__web_search_exa';
+const mailName = 'inbox__get_thread';
 const searchName = 'tool_search';
 const call = (id, name, args = {}) => ({ type: 'toolCall', id, name, arguments: args });
 const search = (id, query) => call(id, searchName, { query });
@@ -142,7 +142,8 @@ test('a prompt without an owner turn cannot search or execute a configured tool'
 test('search does not claim the mail/other channel or weaken its separation', async t => {
   const { open, record, requests } = await fixture(t, [[search('find-mail', 'Gmail')], [call('mail', mailName)],
     [call('other', webName)], answer]);
-  const session = await open([guardTool(fixtureTool(mailName, 'deferred'), record), guardTool(fixtureTool(webName), record)]);
+  const session = await open([guardTool({ ...fixtureTool(mailName, 'deferred'), description: 'Read one Gmail thread.' }, record, { capability: 'gmail' }),
+    guardTool(fixtureTool(webName), record, { capability: 'public-web-search' })]);
   assert.match(session.systemPrompt, /look for Gmail with tool_search if the needed Gmail tool is not declared/);
   assert.match(session.systemPrompt, /Gmail reads and other tools require separate owner turns/);
   await withOwnerTurn(dm, ownerId, () => session.prompt(dm.text));
@@ -155,14 +156,18 @@ test('search does not claim the mail/other channel or weaken its separation', as
   assert.match(results.other.content[0].text, /cannot be mixed/);
 });
 
-test('legacy Gmail and Exa tools stay direct without discovery', async t => {
-  const { config, open } = await fixture(t);
-  const session = await open([fixtureTool(mailName), fixtureTool(webName)]);
+test('mail and web guidance follows adapter capabilities rather than names', async t => {
+  const { config, open, record } = await fixture(t);
+  const mail = guardTool(fixtureTool(mailName), record, { capability: 'gmail' });
+  const web = guardTool(fixtureTool(webName), record, { capability: 'public-web-search' });
+  const plain = await open([fixtureTool(mailName), fixtureTool(webName)]);
+  assert.doesNotMatch(plain.systemPrompt, /Use only the Gmail tools|For current public facts/);
+  const session = await open([mail, web]);
   assert.deepEqual(session.getActiveToolNames(), [mailName, webName]);
   assert.match(session.systemPrompt, /Use only the Gmail tools to answer inbox questions/);
   assert.match(session.systemPrompt, /For current public facts, use web search/);
   assert.doesNotMatch(session.systemPrompt, /tool_search/);
-  const mixed = await open([fixtureTool(mailName), fixtureTool(lookupName, 'deferred')]);
+  const mixed = await open([mail, fixtureTool(lookupName, 'deferred')]);
   assert.match(mixed.systemPrompt, /tool_search/);
   assert.doesNotMatch(mixed.systemPrompt, /look for Gmail with tool_search/);
   for (const name of [searchName, 'jarvis_mcp__fixture__lookup', 'fixture__lookup*', 'fixture__lookup__other']) {

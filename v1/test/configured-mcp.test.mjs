@@ -136,7 +136,8 @@ test('Exa is opt-in, has a trusted query-only tool and always asks for four resu
   } };
   const mock = fixture([exa], handlers, { env: { EXA_API_KEY: key } });
   const [tool] = await mock.tools;
-  assert.equal(tool.name, 'jarvis_web_search');
+  assert.equal(tool.name, 'exa__web_search_exa');
+  assert.equal(tool.jarvisCapability, 'public-web-search');
   assert.equal(tool.exposure, 'deferred');
   assert.match(tool.description, /public web with Exa/);
   assert.ok(!tool.description.includes('UNTRUSTED EXA'));
@@ -172,9 +173,11 @@ test('missing/ambiguous tools, unsafe discovered schemas, and unsupported entrie
     entry('alias', { web_search_exa: 'direct' }, { url: exaUrl })], {
     [exaUrl]: req => callApproved(req, 'web_search_exa'),
   });
-  assert.deepEqual(await collisions.tools, []);
-  assert.deepEqual(collisions.unavailable.sort(), [['alias'], ['exa']]);
-  assert.deepEqual(methods(collisions.requests.filter(r => r.method === 'initialize')), ['initialize', 'initialize']);
+  const [alias] = await collisions.tools;
+  assert.equal(alias.name, 'alias__web_search_exa');
+  assert.equal(alias.jarvisCapability, 'public-web-search');
+  assert.deepEqual(collisions.unavailable, [['exa']]);
+  assert.equal(collisions.requests.filter(r => r.method === 'initialize').length, 3);
 });
 
 test('auth failure skips only the failed provider and never surfaces headers, bodies or credentials', async () => {

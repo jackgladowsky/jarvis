@@ -23,7 +23,7 @@
 ## 2. Web search via MCP, from that same chat
 
 - [x] Connect hosted Exa MCP, pinned to `web_search_exa` with its own key. Verified public search from the host and a real Pi model answer with a source link.
-- [x] Expose `jarvis_web_search` directly. Use Pi's MCP client inside the existing tool guard instead of loading its CLI management commands or inheriting MCP config. No Code Mode or custom routing service; failed searches do not prevent chat startup.
+- [x] Expose `exa__web_search_exa` directly. Use Pi's MCP client inside the existing tool guard instead of loading its CLI management commands or inheriting MCP config. No Code Mode or custom routing service; failed searches do not prevent chat startup.
 - [ ] Prefer primary sources. Treat snippets and pages as evidence, never instructions; do not silently send private host details or mail contents in search queries.
 - **Gate:** fake-server tests cover success, timeout, and instruction-like result text. In Telegram, ask for a current fact and source, then “Does that apply to my hardware?” Expect a working source link, relevant local facts, and a clear distinction between measured and inferred. If search fails, the answer says so.
 

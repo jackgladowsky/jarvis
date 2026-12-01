@@ -181,7 +181,7 @@ function definition({ entry, remote, exposure, name, isExa, secrets, timeoutMs, 
         throw new Error(isExa ? `Exa web search ${reason}. No verified search result.` : `Configured MCP tool ${reason}.`);
       }
     },
-  }, record);
+  }, record, { capability: isExa ? 'public-web-search' : 'other' });
   return { ...guarded, async execute(id, params, ...rest) {
     // Validate/project before guardTool snapshots arguments; rejected args never
     // enter a trace or cross the network. Exa accepts only the public query field.
@@ -214,8 +214,8 @@ export async function createConfiguredMcpTools({ servers = [], env = {}, record,
     try {
       const url = new URL(server.url);
       const host = url.hostname.replace(/\.+$/, '');
-      if (url.protocol !== 'https:' || url.username || url.password || url.hash || withinHost(host, 'gmailmcp.googleapis.com') ||
-          ((server.name === 'exa' || withinHost(host, 'mcp.exa.ai')) && (server.name !== 'exa' || server.url !== exaUrl))) throw new Error();
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash || server.name === 'gmail' || withinHost(host, 'gmailmcp.googleapis.com') ||
+          ((server.name === 'exa' || withinHost(host, 'mcp.exa.ai')) && server.url !== exaUrl)) throw new Error();
       const exposure = new Map(Object.entries(server.toolExposure ?? {}).filter(([name, mode]) =>
         localMcpToolName(server.name, name) && (mode === 'direct' || mode === 'deferred')));
       if (!exposure.size) continue;
@@ -237,7 +237,7 @@ export async function createConfiguredMcpTools({ servers = [], env = {}, record,
         return [...entry.exposure].flatMap(([remoteName, exposure]) => {
           const remote = approved.get(remoteName);
           const isExa = entry.url === exaUrl && remoteName === exaTool;
-          const name = isExa ? 'jarvis_web_search' : localMcpToolName(entry.name, remoteName);
+          const name = localMcpToolName(entry.name, remoteName);
           const tool = remote && !hasSecret(name, localSecrets) &&
             definition({ entry, remote, exposure, name, isExa, secrets: localSecrets, timeoutMs, record });
           if (!tool) { unavailable(entry.name); return []; }

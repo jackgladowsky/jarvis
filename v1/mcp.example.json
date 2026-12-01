@@ -7,7 +7,6 @@
       "toolExposure": { "web_search_exa": "direct" }
     },
     "gmail": {
-      "adapter": "gmail-readonly",
       "url": "https://gmailmcp.googleapis.com/mcp/v1",
       "exposure": "hidden",
       "toolExposure": { "search_threads": "deferred", "get_thread": "deferred" }

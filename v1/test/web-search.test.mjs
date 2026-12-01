@@ -22,7 +22,7 @@ async function fixture(call, timeoutMs) {
         req.method === 'tools/list' ? { tools: ['web_search_exa','agent_run'].map(name=>({name,inputSchema:{type:'object',properties:{}}})) } : await call(req, options);
       return result instanceof Response ? result : Response.json({ jsonrpc: '2.0', id: req.id, result });
     } });
-  assert.deepEqual(tools.map(t=>t.name), ['jarvis_web_search']);
+  assert.deepEqual(tools.map(t=>t.name), ['exa__web_search_exa']);
   return { tool:tools[0], requests, events };
 }
 

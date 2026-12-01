@@ -89,7 +89,7 @@ test('keeps names exact and bounded for <server>__<tool>', async t => {
 });
 
 test('credential references are whole values and confined to the server namespace; Exa is pinned', async t => {
-  const { reject } = await fixture(t);
+  const { reject, save, path } = await fixture(t);
   for (const ref of ['Bearer literal-synthetic-secret', '$JARVIS_MCP_EXAMPLE_KEY', '${EXA_API_KEY}',
     '${TELEGRAM_BOT_TOKEN}', '${JARVIS_GMAIL_TOKEN}', '${JARVIS_MCP_OTHER_KEY}', '${JARVIS_MCP_EXAMPLEOTHER_KEY}',
     '${JARVIS_MCP_EXAMPLE_}', '${JARVIS_MCP_EXAMPLE_KEY}\n', 'bearer ${JARVIS_MCP_EXAMPLE_KEY}',
@@ -100,8 +100,10 @@ test('credential references are whole values and confined to the server namespac
     await reject(wrap(entry({ headers: { 'X-Key': '${TELEGRAM_BOT_TOKEN}' } }), name));
   }
   const exaEntry = entry({ url: exa, toolExposure: { web_search_exa: 'direct' }, headers: { 'X-Api-Key': '${EXA_API_KEY}' } });
-  const reservedExa = /Exa requires its reserved server name and exact endpoint/;
-  await reject(wrap({ ...exaEntry, headers: {} }, 'alias'), reservedExa);
+  const reservedExa = /Exa requires its exact search endpoint/;
+  await reject(wrap(exaEntry, 'alias'), /credential reference scoped to the server/);
+  await save(wrap({ ...exaEntry, headers: { 'X-Api-Key': '${JARVIS_MCP_PUBLIC_KEY}' } }, 'public'));
+  assert.equal((await loadMcpConfig(path))[0].name, 'public');
   for (const url of [example, 'https://mcp.exa.ai/mcp', 'https://MCP.EXA.AI/mcp?tools=web_search_exa']) {
     await reject(wrap({ ...exaEntry, url }, 'exa'), reservedExa);
   }
@@ -131,6 +133,7 @@ test('only accepts HTTPS endpoints without credential syntax or arbitrary query 
 
 test('Gmail is tied to its exact read-only adapter endpoint, independent of the server name', async t => {
   const { path, save, reject } = await fixture(t);
+  await reject(wrap(entry(), 'gmail'), /Gmail requires its read-only adapter/);
   const adapter = 'gmail-readonly';
   const toolExposure = { search_threads: 'deferred', get_thread: 'direct' };
   const config = entry({ url: gmail, adapter, toolExposure });
@@ -151,6 +154,8 @@ test('Gmail is tied to its exact read-only adapter endpoint, independent of the 
   await reject(wrap({ ...config, toolExposure: { ...toolExposure, send_message: 'deferred' } }, 'inbox'), /Gmail requires/);
   await reject(wrap({ ...config, enabled: false, toolExposure: { send_message: 'direct' } }, 'inbox'), /Gmail requires/);
 
+  await reject(wrap({ ...config, adapter: undefined, toolExposure: { send_message: 'direct' } }, 'inbox'), /Gmail requires/);
+  await reject(wrap({ ...config, adapter: undefined, headers: { Authorization: '${JARVIS_MCP_INBOX_KEY}' } }, 'inbox'), /Gmail requires/);
   const readOnly = { ...config, toolExposure: { get_thread: 'direct' } };
   await reject({ mcpServers: { inbox: config, second: readOnly } }, /only one enabled Gmail entry/);
   await save({ mcpServers: { inbox: { ...config, enabled: false }, second: readOnly } });

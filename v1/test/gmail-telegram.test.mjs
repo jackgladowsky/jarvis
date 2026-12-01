@@ -47,14 +47,15 @@ test('verified Telegram tap resumes only its original Gmail tool and delivers th
     return Response.json({jsonrpc:'2.0',id,result});
   });
   const path=join(dir,'mcp.json');
-  await writeFile(path,JSON.stringify({mcpServers:{mail:{url:'https://gmailmcp.googleapis.com/mcp/v1',adapter:'gmail-readonly',
+  await writeFile(path,JSON.stringify({mcpServers:{mail:{url:'https://gmailmcp.googleapis.com/mcp/v1',
     exposure:'hidden',toolExposure:{get_thread:'deferred'}}}}),{mode:0o600});
   const catalog=await loadMcpConfig(path);
   assert.equal(selectGmailEntry(catalog,'off'),undefined);
   assert.equal(selectGmailEntry([], 'readonly'),undefined); // the old flag cannot silently restore removed tools
   const tools=createConfiguredGmailTools(selectGmailEntry(catalog),{dir,record,ask:req=>lane.waitForTap(()=>buttons.ask(req))});
-  assert.deepEqual(tools.map(t=>[t.name,t.exposure]),[['jarvis_gmail_read','deferred']]);
+  assert.deepEqual(tools.map(t=>[t.name,t.exposure]),[['mail__get_thread','deferred']]);
   const [read]=tools;
+  assert.equal(read.jarvisCapability,'gmail');
   const session={messages:[],async prompt(){const r=await read.execute('call-abc',{threadId:'fixture'});assert.match(r.content[0].text,/Verified result/);
     this.messages.push({role:'assistant',stopReason:'stop',content:[{type:'text',text:'Verified result'}]});}};
   attachOwnerChat(bot,owner,session,{record,lane});
@@ -67,7 +68,7 @@ test('verified Telegram tap resumes only its original Gmail tool and delivers th
   await tap({...from,id:99},2);assert.deepEqual(decisions,[]);
   await tap(from,3);await lane.drain();await tap(from,4);
   assert.deepEqual(decisions,['ALLOW_ONCE']);assert.equal(messages.at(-1).text,'Verified result');
-  const turn=events.find(e=>e.type==='telegram.inbound');assert.ok(events.some(e=>e.type==='tool.outcome'&&e.runId===turn.runId&&e.toolCallId==='call-abc'));
+  const turn=events.find(e=>e.type==='telegram.inbound');assert.ok(events.some(e=>e.type==='tool.outcome'&&e.runId===turn.runId&&e.toolCallId==='call-abc'&&e.toolName==='mail__get_thread'));
   assert.ok(events.some(e=>e.type==='telegram.delivery.outcome'&&e.deliveredMessageId===messages.at(-1).message_id));
   for (const sensitive of [keys[0].callback_data,'mock-binding','fake-refresh','fake-google-token']) assert.ok(!JSON.stringify(events).includes(sensitive));
 });

@@ -3,8 +3,9 @@ import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createGmailTools } from '../src/gmail-mcp.mjs';
+import { createConfiguredGmailTools } from '../src/gmail-mcp.mjs';
 import { withOwnerTurn } from '../src/owner-turn.mjs';
+import { guardTool } from '../src/turn-tools.mjs';
 
 const endpoint = 'https://gmailmcp.googleapis.com/mcp/v1';
 const oauthEndpoint = 'https://oauth2.googleapis.com/token';
@@ -55,7 +56,9 @@ async function fixture(t, opts = {}) {
     return result instanceof Response ? result : Response.json(envelope(rpc, result));
   });
   t.after(() => assert.deepEqual(unexpected, []));
-  const tools = createGmailTools({ dir, ask: opts.ask, record: opts.record ?? (async event => events.push(event)) });
+  const tools = createConfiguredGmailTools({ name: opts.server ?? 'gmail', enabled: true, adapter: 'gmail-readonly', url: endpoint, headers: {},
+    toolExposure: { search_threads: 'deferred', get_thread: 'deferred' } },
+    { dir, ask: opts.ask, record: opts.record ?? (async event => events.push(event)) });
   return { tools, search: tools[0], read: tools[1], requests, oauthRequests, events, dir, grantPath, clientPath, save, saveClient };
 }
 
@@ -70,7 +73,7 @@ function noSecrets(payload) {
 
 test('factory is lazy and exposes only owner-guarded, bounded search and read arguments', async t => {
   const { tools, search, read, requests, oauthRequests, events } = await fixture(t, { credentials: false });
-  assert.deepEqual(tools.map(tool => tool.name), ['jarvis_gmail_search', 'jarvis_gmail_read']);
+  assert.deepEqual(tools.map(tool => tool.name), ['gmail__search_threads', 'gmail__get_thread']);
   await assert.rejects(search.execute('outside', query), /active owner turn/);
   await owner(async () => {
     for (const params of [{}, { query: '' }, { query: 'x'.repeat(513) }, { query: 'invoice\nOK?' },
@@ -82,6 +85,24 @@ test('factory is lazy and exposes only owner-guarded, bounded search and read ar
   assert.deepEqual(requests, []);
   assert.deepEqual(oauthRequests, []);
   assert.deepEqual(events, []);
+});
+
+test('changing the Gmail catalog namespace preserves mail/other separation in either direction', async t => {
+  const { read, requests, oauthRequests } = await fixture(t, { server: 'inbox' });
+  assert.equal(read.name, 'inbox__get_thread');
+  let calls = 0;
+  const other = guardTool({ name: 'docs__get_thread', execute: () => { calls++; return { content: [] }; } }, async () => {});
+  await owner(async () => {
+    await other.execute('docs', {});
+    await assert.rejects(read.execute('no-mail', thread), /cannot be mixed/);
+  });
+  assert.equal(oauthRequests.length, 0);
+  await owner(async () => {
+    await read.execute('mail', thread);
+    await assert.rejects(other.execute('no-docs', {}), /cannot be mixed/);
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(requests.map(r => r.rpc.params.name), ['get_thread']);
 });
 
 test('calls only fixed stateless read-only RPCs, lazily refreshes the readonly grant, and keeps evidence', async t => {

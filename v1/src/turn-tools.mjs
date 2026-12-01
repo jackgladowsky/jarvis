@@ -8,9 +8,7 @@ import { currentModelAttempt } from './model-trace.mjs';
 // A Gmail result (or a denial) must not turn into a shell command, file read,
 // or public search. Separate those capabilities even within a parallel batch.
 const turnChannels = new WeakMap();
-const mailTools = new Set(['jarvis_gmail_read', 'jarvis_gmail_search']);
-function claimChannel(turn, name) {
-  const channel = mailTools.has(name) ? 'gmail' : 'other';
+function claimChannel(turn, channel) {
   if (turnChannels.has(turn) && turnChannels.get(turn) !== channel) {
     throw new Error('Gmail and other tools cannot be mixed in the same owner turn');
   }
@@ -88,10 +86,12 @@ async function recordOutcome(record, event) {
 // artifactDir is trusted host configuration, never a tool argument. By default,
 // use Pi's OS temp directory at invocation time, but only if it passes the same
 // private-directory check. The recorder decides how the evidence is persisted.
-export function guardTool(definition, record, { artifactDir } = {}) {
+export function guardTool(definition, record, { artifactDir, capability = 'other' } = {}) {
   const configuredDir = artifactDir === undefined ? undefined : resolve(artifactDir);
   return {
     ...definition,
+    // Set by the local implementation, never by an MCP advertisement or tool name.
+    jarvisCapability: capability,
     async execute(toolCallId, params, ...rest) {
       const turn = currentOwnerTurn();
       if (!turn) throw new Error('Tool execution requires an active owner turn');
@@ -106,7 +106,7 @@ export function guardTool(definition, record, { artifactDir } = {}) {
       try {
         // A detached call can lose authority while waiting for the recorder.
         if (currentOwnerTurn() !== turn) throw new Error('Owner turn expired before tool execution');
-        claimChannel(turn, ids.toolName);
+        claimChannel(turn, capability === 'gmail' ? 'gmail' : 'other');
         if (isBash) directory = configuredDir ?? resolve(tmpdir());
         result = await definition.execute(toolCallId, params, ...rest);
       } catch (error) {
