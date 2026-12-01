@@ -4,19 +4,23 @@ import { createWebMirror } from '../src/telegram/web-mirror.mjs';
 import { webTurn } from '../src/web/web-chat.mjs';
 import { createApprovalLane } from '../src/telegram/approval-lane.mjs';
 
-test('copy only web messages to the configured DM with explicit speaker and confirmed chunk receipts', async () => {
-  const calls = [], events = [];
+test('copy only web messages to the configured DM with native assistant formatting, literal labeled owner text and confirmed receipts', async () => {
+  const calls = [], entities = [], events = [];
   const mirror = createWebMirror({ owner: 41, botId: 55, record: async e => events.push(e), api: { async sendMessage(chat, text, options) {
     assert.equal(chat, 41); assert.equal(options.disable_notification, true); assert.equal(options.link_preview_options.is_disabled, true);
-    calls.push(text);
+    calls.push(text); entities.push(options.entities);
     return { chat: { type: 'private', id: chat }, from: { id: 55 }, message_id: calls.length };
   } } });
   const msg = { id: 9, surface: 'web', role: 'assistant', runId: 'r', text: '🌱'.repeat(3000) };
   await mirror(msg);
-  assert.ok(calls.length > 1 && calls.every(s => s.startsWith('JARVIS · Web\n') && s.length <= 4096 && s.isWellFormed()));
-  assert.equal(calls.map(s => s.slice('JARVIS · Web\n'.length)).join(''), msg.text);
+  assert.ok(calls.length > 1 && calls.every(s => s.length <= 4096 && s.isWellFormed()));
+  assert.equal(calls.join(''), msg.text);
+  await mirror({ ...msg, text: '**Hello** there' });
+  assert.equal(calls.at(-1), 'Hello there');
+  assert.deepEqual(entities.at(-1), [{ type: 'bold', offset: 0, length: 5 }]);
   await mirror({ ...msg, role: 'user', text: '/test *literal*' });
   assert.equal(calls.at(-1), 'You · Web\n/test *literal*');
+  assert.deepEqual(entities.at(-1), []);
   await assert.rejects(mirror({ ...msg, surface: 'telegram' }));
   assert.equal(events.filter(e => e.status === 'delivered' && e.runId === 'r' && e.historyId === 9).length, calls.length);
 });
@@ -31,7 +35,7 @@ test('an uncertain mirror does not retry, reorder or fail the web turn', async (
   const run = webTurn({ lane: createApprovalLane(), session, mirror, record, sync: async () => {},
     append: m => { history.push(m); return { ...m, id: history.length }; } });
   assert.equal(await run('Hello', type => emitted.push(type)), true);
-  assert.deepEqual(attempts, ['You · Web\nHello', 'JARVIS · Web\nHi!']);
+  assert.deepEqual(attempts, ['You · Web\nHello', 'Hi!']);
   assert.deepEqual(emitted, ['accepted', 'done', 'warning']);
   assert.equal(history.length, 2); assert.equal(traces.filter(e => e.status === 'uncertain').length, 2);
 });

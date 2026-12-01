@@ -1,14 +1,11 @@
 import { currentOwnerTurn, ownerText, withOwnerTurn } from '../owner-turn.mjs';
 
 import { renderTelegram } from './telegram-format.mjs';
+import { sendTelegramChunk } from './send-chunk.mjs';
 import { traceMessageLink } from '../trace/model-trace.mjs';
 import { answer } from '../chat-answer.mjs';
 
 export { ownerText, answer };
-
-function entityRejection(error) {
-  return error?.error_code === 400 && /(?:parse entities|message entit(?:y|ies)|entity (?:offset|length|bounds))/i.test(error.description ?? '');
-}
 
 // Telegram includes the original message with an in-chat reply. Use that text,
 // not a manual quote, nested metadata, a tool call, or a transcript search.
@@ -38,13 +35,8 @@ async function deliver(ctx, record, turn, text, kind, onConfirmed) {
     await trace(record, { type: 'telegram.delivery.start', role: 'assistant', ...attempt, text: chunk, options: { ...options, entities }, entityCount: entities.length });
     let receipt;
     try {
-      try { receipt = await ctx.reply(chunk, { ...options, entities }); }
-      catch (error) {
-        if (!entities.length || !entityRejection(error)) throw error;
-        // Definite formatting rejection, not a timeout: the first send cannot have been delivered.
-        await trace(record, { type: 'telegram.format.fallback', ...attempt });
-        receipt = await ctx.reply(chunk, options);
-      }
+      receipt = await sendTelegramChunk(opts => ctx.reply(chunk, opts), options, entities,
+        () => trace(record, { type: 'telegram.format.fallback', ...attempt }));
     } catch (error) {
       // A failed request may have reached Telegram. Don't log SDK errors (which may
       // contain request data), retry the chunk, or send a model-error fallback.
