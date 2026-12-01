@@ -20,7 +20,8 @@ async function snapshot(path) {
     }
     if (used > maxBytes) throw new Error();
     const notes = new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(0, used)).trim();
-    if (notes) return JSON.stringify({ source: 'MEMORY.md', modifiedAt: stat.mtime.toISOString(), notes });
+    if (!notes) return 'MEMORY.md is present but empty.';
+    return JSON.stringify({ source: 'MEMORY.md', modifiedAt: stat.mtime.toISOString(), notes });
   } catch (error) {
     if (error.code !== 'ENOENT') return 'MEMORY.md is unavailable for this turn.';
   } finally { await file?.close(); }

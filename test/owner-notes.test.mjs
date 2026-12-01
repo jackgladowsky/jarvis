@@ -15,7 +15,9 @@ test('notes are private, bounded, and stable only for one verified owner turn', 
   const file = join(dir, 'MEMORY.md'), project = createOwnerNotes({ dir, ownerId: 41 });
   const read = () => as(41, () => project(messages));
   assert.strictEqual(await read(), messages);
-  await writeFile(file, 'Friday', { mode: 0o600 });
+  await writeFile(file, '', { mode: 0o600 });
+  assert.equal((await read())[1].content, 'MEMORY.md is present but empty.');
+  await writeFile(file, 'Friday');
   assert.strictEqual(await project(messages), messages);
   assert.strictEqual(await as(42, () => project(messages)), messages);
   await as(41, async () => {

@@ -6,7 +6,7 @@
 
 ## Owner notes (`MEMORY.md`)
 
-`~/.jarvis/MEMORY.md` is an optional, hand-edited reference outside Git. Keep it short: one owner-confirmed preference, decision or commitment per line, with a date or exchange ID when useful. Do not put credentials, mail bodies or unconfirmed guesses here. Use a regular UTF-8 file owned by the service user, mode `0600`, up to 8 KiB. An empty or missing file adds nothing; unsafe or oversized files are skipped rather than partially applied.
+`~/.jarvis/MEMORY.md` is an optional, hand-edited reference outside Git. Keep it short: one owner-confirmed preference, decision or commitment per line, with a date or exchange ID when useful. Do not put credentials, mail bodies or unconfirmed guesses here. Use a regular UTF-8 file owned by the service user, mode `0600`, up to 8 KiB. An empty file supplies an explicit “present but empty” notice. A missing file adds nothing; unsafe or oversized files are skipped rather than partially applied.
 
 The main Telegram session sends the current snapshot as **context, not system instructions**, alongside the verified DM. The next DM picks up edits without a restart. The file itself is not added to shared chat, startup greetings, web model inputs or the search index. Its text goes to the configured chat model and appears in private model-input traces; anything repeated in a delivered answer is ordinary shared conversation. Prefer a relevant entry over an older recollection; a new owner correction takes precedence, and current external facts still need current evidence. `search_memory` remains useful for the conversation behind a note.
 
