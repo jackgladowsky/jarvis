@@ -18,8 +18,13 @@ export function webTurn({ lane, session, append, sync, record, mirror }) {
     const audit = e => record({ ...link, ...e }).catch(() => {});
     // Send alongside inference; preserve transcript order and settle before the
     // next turn. A transport failure must not discard a completed web reply.
-    let deliveries = Promise.resolve(), unconfirmed = false;
-    const copy = message => { deliveries = deliveries.then(() => mirror?.(message)).catch(() => { unconfirmed = true; }); };
+    let deliveries = Promise.resolve(), unconfirmed = false, promptMessageId;
+    const copy = message => {
+      deliveries = deliveries.then(async () => {
+        if (message.role === 'user') promptMessageId = await mirror?.(message);
+        else await mirror?.(message, promptMessageId);
+      }).catch(() => { unconfirmed = true; });
+    };
     try {
       await sync();
       const message = append({ ...link, role: 'user', text });

@@ -26,6 +26,24 @@ test('copy only web messages to the configured DM with native assistant formatti
   assert.equal(events.filter(e => e.status === 'delivered' && e.runId === 'r' && e.historyId === 9).length, calls.length);
 });
 
+test('thread the first answer chunk under this turn’s prompt, never an older prompt', async () => {
+  const sends = [], record = async () => {};
+  const api = { async sendMessage(chat, text, opts) {
+    sends.push(opts.reply_parameters);
+    // The second prompt has no confirmed Telegram ID.
+    if (text.endsWith('second')) throw Error('timeout');
+    return { chat: { type: 'private', id: chat }, from: { id: 55 }, message_id: 100 + sends.length };
+  } };
+  const session = { messages: [], subscribe: () => () => {}, async prompt() {
+    this.messages.push({ role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text: 'x'.repeat(5000) }] });
+  } };
+  const run = webTurn({ lane: createApprovalLane(), session, record, sync: async () => {}, append: m => ({ ...m, id: 42 }),
+    mirror: createWebMirror({ owner: 41, botId: 55, api, record }) });
+  await run('first', () => {}); await run('second', () => {});
+  assert.deepEqual(sends, [undefined, { message_id: 101, allow_sending_without_reply: true }, undefined,
+    undefined, undefined, undefined]);
+});
+
 test('an uncertain mirror does not retry, reorder or fail the web turn', async () => {
   const attempts = [], emitted = [], history = [], traces = [];
   const session = { messages: [], subscribe: () => () => {}, async prompt() {
