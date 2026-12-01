@@ -1,18 +1,7 @@
-# Security Policy
+# Security policy
 
-JARVIS is designed for a trusted, single-user/self-hosted environment. It intentionally gives the assistant real shell and filesystem access on the host. Do not expose it to untrusted users.
+JARVIS is for a single trusted owner. Use `JARVIS_OWNER_ID` to restrict Telegram access. Only enable host tools if you trust the bot with the service account’s shell and filesystem privileges; the workspace is not a sandbox.
 
-## Supported versions
+Keep bot tokens, OAuth credentials, the MCP catalog, workspace and session traces private and outside the checkout. See the [setup and authorization notes](docs/setup.md) before enabling a connector.
 
-The `main` branch is the only supported line unless a maintainer says otherwise.
-
-## Reporting a vulnerability
-
-Report vulnerabilities privately to the repository owner. Include reproduction steps, affected configuration, and any logs with secrets redacted.
-
-## Operational expectations
-
-- Restrict Telegram access with numeric user IDs in `TELEGRAM_ALLOWED_USER_IDS`.
-- Keep `~/.jarvis/.env`, OAuth credentials, config, prompts, sessions, notes, and audit logs private.
-- Run on a host you are comfortable letting the assistant operate.
-- Review templates before copying them into production.
+Report vulnerabilities privately to the repository owner. Include the affected configuration and reproduction steps, without credentials, mail or private trace payloads.

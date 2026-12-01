@@ -1,0 +1,100 @@
+import { currentOwnerTurn, ownerText, withOwnerTurn } from '../owner-turn.mjs';
+
+import { renderTelegram } from './telegram-format.mjs';
+import { traceMessageLink } from '../trace/model-trace.mjs';
+
+export { ownerText };
+
+export async function answer(session, text) {
+  const before = session.messages.at(-1);
+  await session.prompt(text, { expandPromptTemplates: false });
+  // Never deliver a previous turn's answer on a failed or empty model response.
+  const last = session.messages.at(-1);
+  if (last === before || last?.role !== 'assistant' || last.stopReason !== 'stop') {
+    throw new Error('Incomplete assistant response');
+  }
+  const result = last.content.filter(part => part.type === 'text').map(part => part.text).join('').trim();
+  if (!result) throw new Error('Empty assistant response');
+  return result;
+}
+
+function entityRejection(error) {
+  return error?.error_code === 400 && /(?:parse entities|message entit(?:y|ies)|entity (?:offset|length|bounds))/i.test(error.description ?? '');
+}
+
+async function trace(record, event) {
+  try { await record?.(event); }
+  catch { /* Chat tracing is best effort and must not change what gets sent. */ }
+}
+
+async function deliver(ctx, record, turn, text, kind) {
+  const chunks = renderTelegram(text);
+  for (const [chunkIndex, { text: chunk, entities }] of chunks.entries()) {
+    const attempt = { ...turn, kind, chunkIndex, chunkCount: chunks.length };
+    const options = { link_preview_options: { is_disabled: true }, ...(chunkIndex === 0 && {
+      reply_parameters: { message_id: turn.telegramMessageId, allow_sending_without_reply: true },
+    }) };
+    await trace(record, { type: 'telegram.delivery.start', role: 'assistant', ...attempt, text: chunk, options: { ...options, entities }, entityCount: entities.length });
+    let receipt;
+    try {
+      try { receipt = await ctx.reply(chunk, { ...options, entities }); }
+      catch (error) {
+        if (!entities.length || !entityRejection(error)) throw error;
+        // Definite formatting rejection, not a timeout: the first send cannot have been delivered.
+        await trace(record, { type: 'telegram.format.fallback', ...attempt });
+        receipt = await ctx.reply(chunk, options);
+      }
+    } catch (error) {
+      // A failed request may have reached Telegram. Don't log SDK errors (which may
+      // contain request data), retry the chunk, or send a model-error fallback.
+      await trace(record, { type: 'telegram.delivery.outcome', ...attempt, status: 'uncertain', reason: 'reply_failed' });
+      throw error;
+    }
+    const deliveredMessageId = receipt?.message_id;
+    const outcome = Number.isSafeInteger(deliveredMessageId) && deliveredMessageId > 0
+      ? { status: 'delivered', deliveredMessageId }
+      : { status: 'uncertain', reason: 'missing_message_id' };
+    // If this write fails, an unmatched start is not a reason to resend.
+    await trace(record, { type: 'telegram.delivery.outcome', role: 'transport', ...attempt, ...outcome, receipt });
+  }
+}
+
+export function attachOwnerChat(bot, ownerId, session, { record, lane, restore } = {}) {
+  if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Expected a single positive Telegram owner ID');
+  async function handle(ctx, text) {
+    await ctx.replyWithChatAction('typing').catch(() => {});
+    // No historical text runs as an owner turn, and lifecycle turns never read it.
+    await restore?.(ctx.me?.id, ctx.message.message_id);
+    let turn;
+    let result;
+    let kind = 'answer';
+    try {
+      result = await withOwnerTurn(ctx.message, ownerId, async () => {
+        turn = currentOwnerTurn();
+        await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, chatId: ownerId, botId: ctx.me?.id, updateId: ctx.update?.update_id, message: ctx.message, text: ctx.message.text });
+        return answer(session, text);
+      });
+    } catch {
+      kind = 'fallback';
+      result = 'I couldn’t complete that turn. Check the model login or try again.';
+    }
+    if (!turn) return;
+    // The turn has expired. Only join a confirmed answer, never a fallback, to the last model message.
+    const links = { ...turn, ...(kind === 'answer' && traceMessageLink(session.messages.at(-1))) };
+    await trace(record, kind === 'answer'
+      ? { type: 'model.answer', role: 'assistant', ...links, status: 'ok', text: result }
+      : { type: 'model.answer', ...links, status: 'error' });
+    await deliver(ctx, record, links, result, kind);
+  }
+  bot.on('message:text', async ctx => {
+    const text = ownerText(ctx.message, ownerId);
+    if (!text || !Number.isSafeInteger(ctx.message.message_id) || ctx.message.message_id < 1) return;
+    if (!lane) return handle(ctx, text);
+    return lane.run(() => handle(ctx, text), () => withOwnerTurn(ctx.message, ownerId, async () => {
+      const turn = currentOwnerTurn();
+      await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, botId: ctx.me?.id, updateId: ctx.update?.update_id,
+        message: ctx.message, text: ctx.message.text, status: 'busy' });
+      await deliver(ctx, record, turn, 'Your earlier request is still open. If there’s a Gmail prompt, use its buttons. Please resend this message after the reply.', 'busy');
+    }));
+  });
+}

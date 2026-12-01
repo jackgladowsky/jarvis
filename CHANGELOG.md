@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Bring owner Telegram chat, host tools, public web search, read-only Gmail with approval buttons, and a configurable MCP catalog into the Pi-based core.
+- Trace model and tool attempts through confirmed deliveries; restore bounded recent chat after restart and load the assistant’s voice from `SOUL.md`.
+- Preserve the original persistent memory and integrations brief and document the v1 memory build order in `docs/memory.md`.
+- Use `~/.jarvis/` for v1 state, including the service environment, workspace, Gmail grant and session traces. Never merge in a v0 state tree.
+
+## 1.0.0-preview.1
+
+- Promote the standalone v1 preview to the repository root and retire the v0 runtime and deployment scripts. Existing preview state stays in `~/.jarvis-v1/`.
+
 ## 0.12.1
 
 - refactor: separate background worker launcher control and project planes

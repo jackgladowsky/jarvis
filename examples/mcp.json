@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "exa": {
+      "url": "https://mcp.exa.ai/mcp?tools=web_search_exa",
+      "headers": { "x-api-key": "${EXA_API_KEY}" },
+      "exposure": "hidden",
+      "toolExposure": { "web_search_exa": "direct" }
+    },
+    "gmail": {
+      "url": "https://gmailmcp.googleapis.com/mcp/v1",
+      "exposure": "hidden",
+      "toolExposure": { "search_threads": "deferred", "get_thread": "deferred" }
+    }
+  }
+}
