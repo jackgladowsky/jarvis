@@ -74,6 +74,8 @@ test('reconstruct an owner DM, two inference attempts, a long tool result and a 
   assert.equal(finalMessage.message.content[0].text, 'Measured.');
   assert.ok(turn.some(e=>JSON.stringify(e).includes('totalTokens')));
   const voice = (await readFile(new URL('../SOUL.md', import.meta.url), 'utf8')).trim();
+  assert.match(attemptStart.context.systemPrompt, /loaded the following principles from its own SOUL\.md at session start, not from your workspace/);
+  assert.match(attemptStart.context.systemPrompt, /core of your personality/);
   assert.ok(voice && attemptStart.context.systemPrompt.includes(voice));
   assert.match(attemptStart.context.systemPrompt, /Ask for explicit confirmation before destructive changes/);
   const second = events.find(e=>e.deliveredMessageId===10);
