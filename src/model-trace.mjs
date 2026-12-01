@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { currentOwnerTurn } from './owner-turn.mjs';
 
+// Lifecycle runs need model trace IDs, not owner authority. No tool consults this scope.
+const startupRuns = new AsyncLocalStorage();
+export const withStartupTrace = (runId, fn) => startupRuns.run({ runId, kind: 'startup' }, fn);
+const traceRun = () => currentOwnerTurn() ?? startupRuns.getStore();
 const turns = new WeakMap();
 // Application IDs for observable message objects, not provider IDs. Don't guess when Pi replaces an object.
 const messageLinks = new WeakMap();
@@ -304,7 +309,7 @@ export function instrumentModelRuntime(modelRuntime, record) {
   const original = modelRuntime.streamSimple;
   const wrappedHooks = new WeakSet();
   modelRuntime.streamSimple = function (model, context, options) {
-    const turn = currentOwnerTurn();
+    const turn = traceRun();
     // Pi re-enters streamSimple with the same hook after direct virtual routing.
     if (!turn || wrappedHooks.has(options?.onPayload)) return original.apply(this, arguments);
     const state = stateFor(turn);
@@ -377,7 +382,7 @@ function compaction(value) {
   return value && { ...fields(value, 'summary firstKeptEntryId tokensBefore estimatedTokensAfter fromId fromHook'), usage: usage(value.usage) };
 }
 
-/** Record public Pi events within the active owner turn. message_end is the
+/** Record public Pi events within the active owner or startup run. message_end is the
  * finalized session view (possibly changed by extensions); attempt.end is the
  * model boundary, including summaries that never emit message_end. No partials
  * or history arrays from message_update, turn_end, or agent_end are copied.
@@ -385,7 +390,7 @@ function compaction(value) {
  */
 export function subscribeSessionTrace(session, record) {
   return session.subscribe(event => {
-    const turn = currentOwnerTurn();
+    const turn = traceRun();
     if (!turn) return;
     try {
       const state = stateFor(turn);

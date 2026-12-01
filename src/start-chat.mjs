@@ -5,6 +5,7 @@ import { Bot } from 'grammy';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram-chat.mjs';
+import { attachStartupNotice } from './startup-notice.mjs';
 import { selectNativeTools } from './native-tools.mjs';
 import { loadMcpConfig } from './mcp-config.mjs';
 import { createConfiguredMcpTools } from './configured-mcp.mjs';
@@ -70,6 +71,7 @@ async function main() {
   console.log(`Session trace: ${sessionId}`);
   console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);
   attachOwnerChat(bot, owner, session, { record, lane });
+  attachStartupNotice(bot, owner, session, record);
   bot.catch(() => console.error('Telegram update failed; message and credentials omitted.'));
   const stop = () => { buttons?.close(); if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
