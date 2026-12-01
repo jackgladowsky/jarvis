@@ -20,7 +20,7 @@ async function main() {
   const provider = process.env.JARVIS_PROVIDER || 'openai';
   const modelId = process.env.JARVIS_MODEL;
   if (!token || !Number.isSafeInteger(owner) || owner < 1 || !modelId) {
-    console.error('Set TELEGRAM_BOT_TOKEN, JARVIS_OWNER_ID and JARVIS_MODEL (see v1/README.md).');
+    console.error('Set TELEGRAM_BOT_TOKEN, JARVIS_OWNER_ID and JARVIS_MODEL (see README.md).');
     return 1;
   }
   process.umask(0o077);
@@ -34,7 +34,7 @@ async function main() {
   const model = modelRuntime.getModel(provider, modelId);
   if (!model) { console.error('Unknown model. Check the exact provider and model ID with Pi.'); return 1; }
   if (!(await modelRuntime.listCredentials()).some(c => c.providerId === provider && c.type === 'oauth')) {
-    console.error('No OAuth login for this provider in the configured Pi credential store. See v1/README.md.'); return 1;
+    console.error('No OAuth login for this provider in the configured Pi credential store. See README.md.'); return 1;
   }
   const sessionManager = SessionManager.inMemory(cwd);
   const sessionId = sessionManager.getSessionId();

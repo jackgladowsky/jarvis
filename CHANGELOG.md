@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-preview.1
+
+- Promote the standalone v1 preview to the repository root and retire the v0 runtime and deployment scripts. Existing preview state stays in `~/.jarvis-v1/`.
+
 ## 0.12.1
 
 - refactor: separate background worker launcher control and project planes

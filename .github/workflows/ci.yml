@@ -58,34 +58,7 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Install ShellCheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
-
-      - name: Shell scripts
-        run: shellcheck scripts/*.sh
-
-      - name: Format check
-        run: pnpm run format:check
-
-      - name: Lint
-        run: pnpm run lint
-
-      - name: Typecheck
-        run: pnpm run typecheck
-
-      - name: Build
-        run: pnpm run build
-
-      - name: Coverage
-        # The test runner provisions and removes its own host-local config,
-        # prompt, and placeholder credentials.
-        run: pnpm run coverage
-
-      - name: Upload coverage report
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-lcov-node-${{ matrix.node }}
-          path: coverage/lcov.info
-          if-no-files-found: error
+      - name: Offline tests
+        run: pnpm test

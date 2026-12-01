@@ -46,6 +46,6 @@ Next: durable chat history and message-to-run links that survive restart, then p
 
 ## How we ship and test
 
-- One observable behavior + regression test per commit. Run `cd v1 && pnpm test`; distinguish offline tests, a connector smoke test, and Jack's live DM test. No private fixtures, tokens or live traces in git.
+- One observable behavior + regression test per commit. Run `pnpm test` from the repository root; distinguish offline tests, a connector smoke test, and Jack's live DM test. No private fixtures, tokens or live traces in git.
 - Roll out one capability at a time. Coordinate restarts with Jack; don't run two pollers on one token. Rollback means disable the new capability and return to known-working chat, not resurrect v0.
 - Default to developing in the main pane. If work is independent, prefer a visible split using Herdr App when available; otherwise use a named Herdr child. Count **all** live panes, keep the total at six or fewer, and remove our finished helpers after collecting their work. Development helpers are not product architecture.

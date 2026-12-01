@@ -1,264 +1,111 @@
-# JARVIS
+# JARVIS v1: core brief
 
-JARVIS is a self-hosted Telegram AI assistant for a trusted Linux machine. It gives an allowlisted Telegram user a high-agency assistant with local memory, scheduled jobs, background workers, web search, and real shell/filesystem access on the host.
+Working proposal. V1 is Jack’s general-use personal agent. Its first job is to be worth opening instead of another assistant: quick, verifiable answers when asked, and reliable follow-through without being managed. Email and web search are the first proving ground, not the architecture.
 
-If you want a private assistant you can run on your own box, start here. If you want a multi-user SaaS bot or something safe to expose to strangers, this is not that — JARVIS is intentionally powerful and should only run for users you trust.
+For the current build order and Telegram acceptance tests, follow [the development plan](DEV-PLAN.md).
 
-## Install in one command
+## Run the first offline SDK tests
 
-Prereqs on the target Linux host:
+From the repository root with Node 22.19+ and pnpm 10: `pnpm install --frozen-lockfile --ignore-scripts && pnpm test`. The pinned Pi SDK opens in-memory sessions with explicitly selected tools and no project resource discovery. No OAuth, service startup, or external model call is needed. This tests initial tool selection, not yet MCP invocation authorization or OS isolation.
 
-- `bash`, `git`, and `python3`
-- Node.js 22.13+ (required for the built-in SQLite FTS5 memory index); pnpm is installed through Corepack if needed
-- Telegram bot token from [@BotFather](https://t.me/BotFather)
-- Your numeric Telegram user ID for the allowlist
-- Exa API key for web search
-- A model provider credential: Codex OAuth creds or `ANTHROPIC_API_KEY`
+## Try private Telegram chat (foreground preview)
 
-Run:
+1. From the repository root, install the pinned dependencies as above. Use a separate test bot from BotFather so you don't compete with a production poller. Never paste a token into chat or commit it.
+2. On the server, create the isolated Pi directory (`install -d -m 700 ~/.jarvis-v1/pi`), run `PI_CODING_AGENT_DIR="$HOME/.jarvis-v1/pi" pnpm exec pi`, and use `/login` → OpenAI (Sign in with ChatGPT). Note a supported model ID from `/model`, then exit Pi. Use the corresponding provider ID if you choose a different login. Alternatively, set `JARVIS_PI_AUTH_PATH` to an existing trusted Pi `auth.json` to reuse its OAuth login without copying refresh tokens.
+3. In Bash, set the preview configuration (the token prompt has no echo and won't put the token in shell history):
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/jackgladowsky/jarvis/main/scripts/install.sh | bash
+   ```bash
+   read -rsp 'Test bot token: ' TELEGRAM_BOT_TOKEN; echo; export TELEGRAM_BOT_TOKEN
+   export JARVIS_OWNER_ID='YOUR_NUMERIC_TELEGRAM_USER_ID'
+   export JARVIS_PROVIDER='openai' JARVIS_MODEL='YOUR_EXACT_MODEL_ID'
+   export JARVIS_THINKING_LEVEL='high'   # optional; otherwise Pi chooses its default
+   pnpm chat
+   ```
+
+4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. Context lasts for this process only. The preview is tool-free by default and has no persistent history or background actions. Set `JARVIS_NATIVE_TOOLS=host` to let verified owner DMs use Pi Bash and read on the actual server as the service user. This is not read-only or sandboxed: that account’s files and group privileges are accessible. Destructive-action confirmation is a model instruction, not an OS guarantee. Unset the flag to disable the host tools. Text files and private Pi output artifacts can be read under `~/.jarvis-v1/workspace/`; [session traces](TRACES.md) are in `~/.jarvis-v1/traces/sessions/`. Turn the flag off and restart to roll back; coordinate restarts because history is in memory.
+
+### Add a hosted MCP server
+
+JARVIS reads only `~/.jarvis-v1/mcp.json` (0600, directory 0700), **not** your Pi CLI config. Start from [`mcp.example.json`](mcp.example.json). For an ordinary Streamable HTTP server, choose a trusted HTTPS URL, set `exposure` to `hidden`, and list exact remote tool names in `toolExposure`. Use `direct` for frequently used tools and `deferred` to load their schemas on demand through Pi's local `tool_search`. Unlisted tools are not registered; search cannot install servers or grant permissions. Only list read-only operations you have reviewed and are authorizing for owner turns. Use least-privilege credentials; a tool name or MCP hint is not a permission boundary. Do not configure write-capable or user-approval tools as ordinary tools; they need an adapter that enforces their policy.
+
+Put key values in the service's private `chat.env`, not in JSON or git. In `headers`, reference `${JARVIS_MCP_<SERVER>_<KEY>}` (optionally prefixed with `Bearer `). Only the canonical Exa endpoint may reference the legacy `${EXA_API_KEY}`. Keep `mcp.json` 0600, never under the workspace. Server IDs are lowercase alphanumeric; remote tool names use lowercase letters/digits separated by single hyphens or underscores. The model sees MCP tools as `<server>__<tool>` (e.g. `openrouter__list-models`); the config and remote call still use `list-models`. Spell names exactly: `list-models` and `list_models` are distinct tools. A missing key does not silently enable anonymous fallback. Run `pnpm mcp:check` on the host to validate configuration and check advertised standard tools, without sending a tool call. Restart at an idle point to apply changes. Use `enabled: false` and restart to disable an entry. Missing config means no config-backed tools; a malformed file is rejected, not replaced by global discovery. An unavailable standard server does not prevent the remaining tools and chat from starting.
+
+The example Exa entry exposes `exa__web_search_exa`. Like other MCP entries, its catalog key supplies the namespace and `toolExposure` selects the exact operation and visibility. Its search policy accepts only a public query and requests four results. With a different entry name, use that entry's scoped credential reference rather than the legacy `${EXA_API_KEY}`. No changes to the Exa account are needed; fetch and agent runs are not registered.
+
+### Read-only Gmail and Telegram approvals
+
+Use a Google **web** OAuth client configured for an AI-powered agent, with Gmail API and Gmail MCP enabled and the exact authorized redirect `http://127.0.0.1:18764/oauth/callback`. Place the downloaded client at `~/.jarvis-v1/gmail/client.json` (0600; directory 0700). From the computer running your browser, open an interactive SSH session with port forwarding and start the one-time helper:
+
+```sh
+ssh -t -o ExitOnForwardFailure=yes -L 127.0.0.1:18764:127.0.0.1:18764 jack@jacks-server '~/.local/share/pi-node/current/bin/node ~/jarvis/src/gmail-consent.mjs'
 ```
 
-The installer is interactive and idempotent. It:
-
-1. Clones or reuses `~/jarvis`.
-2. Creates host-local state under `~/.jarvis`.
-3. Prompts for Telegram, Exa, model, and timezone settings via `/dev/tty` so `curl | bash` is still interactive.
-4. Installs dependencies and builds the TypeScript project.
-5. Optionally installs/enables a `jarvis.service` systemd unit.
-
-It does **not** start the service automatically. After it finishes:
-
-```bash
-# sanity-check generated config/secrets
-$EDITOR ~/.jarvis/.env
-$EDITOR ~/.jarvis/config.yaml
-
-# start if you accepted systemd install
-sudo systemctl start jarvis
-sudo systemctl status jarvis
-journalctl -fu jarvis
-```
-
-You should then be able to message your Telegram bot from an allowlisted account.
-
-### Installer variants
-
-```bash
-# Preview actions without writing files
-curl -fsSL https://raw.githubusercontent.com/jackgladowsky/jarvis/main/scripts/install.sh | bash -s -- --dry-run
-
-# Install without touching systemd
-curl -fsSL https://raw.githubusercontent.com/jackgladowsky/jarvis/main/scripts/install.sh | bash -s -- --skip-systemd
-
-# Use a fork, branch, custom source dir, or custom data dir
-curl -fsSL https://raw.githubusercontent.com/jackgladowsky/jarvis/main/scripts/install.sh | bash -s -- \
-  --repo-url https://github.com/<owner>/jarvis.git \
-  --branch main \
-  --install-dir ~/jarvis \
-  --data-dir ~/.jarvis
-```
-
-### Manual install
-
-If you do not want to pipe a script from the network:
-
-```bash
-git clone https://github.com/jackgladowsky/jarvis.git ~/jarvis
-cd ~/jarvis
-scripts/setup-host.sh
-$EDITOR ~/.jarvis/.env
-$EDITOR ~/.jarvis/config.yaml
-scripts/install-systemd.sh     # optional
-sudo systemctl start jarvis    # if systemd was installed
-```
-
-## What gets installed
-
-JARVIS keeps source and private runtime data separate:
-
-```text
-~/jarvis/   source code, git-managed, safe to replace
-~/.jarvis/  host-local config, secrets, prompts, memory, sessions, logs, jobs
-```
+Open the Google link printed in that terminal and approve Gmail read-only access. Don't copy a callback, authorization code or token into chat. The helper exchanges the code using PKCE, requires the token response to report exactly `gmail.readonly`, saves only the offline grant in `~/.jarvis-v1/gmail/grant.json` (0600), and exits. It won't overwrite an existing grant. Cancel with Ctrl-C. Consent alone does not enable mail tools or restart the bot.
 
-The installer never commits or uploads `~/.jarvis`. Existing host-local files are preserved unless you explicitly edit/overwrite them in the wizard.
+To opt in after consent, add the Gmail entry from `mcp.example.json` to the private config and coordinate a restart. Its exact Google URL selects the protected adapter automatically; the existing `"adapter": "gmail-readonly"` setting still works. With the example entry name, `gmail__search_threads` and `gmail__get_thread` are deferred; Pi's local `tool_search` loads their definitions when needed. The Gmail endpoint and read-only operations are pinned; no Google OAuth secrets go into the config, and mail never uses the generic connector. `JARVIS_GMAIL=off` remains an emergency disable switch; `readonly` alone does not register the tools. JARVIS can search and read threads via Google's hosted MCP endpoint, not send or modify mail. Ask “Find my latest email and tell me what it says.” When Google asks for confirmation, the bot sends an inline keyboard to the authorized private chat for that exact request. **Allow once** applies only to this call; **Always allow this tool** lets Google remember this tool for this agent; **Deny** stops the read. Only choices actually offered by Google are shown. Typed replies are not approvals. A stale card, timeout or restart cannot grant permission. While waiting, only the button click continues that turn; resend other questions after the bot finishes. There is no JARVIS-side “always allow” switch or fallback to the Gmail REST API. Mail and host/web tools cannot be mixed in the same turn.
 
-## Features
+## Two ways to be useful
 
-- Telegram bot interface with hard allowlisting by numeric Telegram user ID.
-- Persistent JSONL sessions with rotation, archival, and summaries.
-- Markdown memory notes under `~/.jarvis/data/notes/`, plus optional adaptive voice guidance in `~/.jarvis/prompts/SOUL.md`.
-- Natural-language lexical recall across notes and past user/assistant conversations, with bounded cited results and no external indexing service.
-- Built-in tools: read, write, edit, bash, Exa-backed web search/fetch, configurable-confirmation browser workbench, and conversational MCP integration management.
-- Telegram image/document input, optional local whisper.cpp voice/audio transcription, and conversational delivery of generated files back to the active chat.
-- Automatic reply, quote, and forwarded-message context with strict untrusted-content boundaries and threaded first responses.
-- Local-only Playwright browser workbench for page inspection plus guarded benign interaction, with persistent profile, screenshots, and JSON artifacts.
-- Conversational reminders and recurring automations with strict timezone-aware parsing, durable cancellation/history, and cron support through a validated scheduler control tool.
-- Detached single-agent background workers using isolated git worktrees and adaptive investigate-plan-implement-verify workflows.
-- PR-only `main` workflow with a required SemVer version gate, then guarded deploy of the merged commit without direct pushes to `main`.
-- Safe remote-update helper that builds before restart and preserves host-local data.
-- Append-only redacted audit log for tool calls.
-- Repo-local procedural skills in `SKILLS.md` and `skills/*/SKILL.md`.
+- **On demand:** Answer an inbox or web question directly, check the source when the answer depends on current facts, and link the evidence. A simple search should not wait for inbox review or long-running work.
+- **On its own initiative:** During a conversation or a periodic review, notice something worth following, choose a time or condition to revisit it, and check what actually changed. The agent can start a private routine without Jack writing a rule. Staying quiet is a valid outcome.
 
-## Configuration
+## One agent type, scoped runs
 
-Secrets live in `~/.jarvis/.env`; non-secret tunables live in `~/.jarvis/config.yaml`. See `.env.example` and `config.yaml.example` for the full schema.
+Chat, reviews, and delegated work use one agent type. An assignment defines the objective; a runtime-enforced scope defines the data, tools, actions, and delegation budget available. Children can narrow their parent’s scope, never widen it. Answer directly by default. The parent owns the outcome, receives linked findings, and cancellation propagates down its tree.
 
-Important environment variables:
+Starting limits (configurable): root at depth 0, maximum depth 3; 3 lifetime children per run; 8 total descendants per root; 4 concurrent execution slots globally, with 1 reserved for interactive work. Waiting parents release their slot. A future scheduled check is a durable follow-up, not a sleeping child; on wake it gets a fresh run linked to the originating decision and subject to current permissions.
 
-```bash
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_ALLOWED_USER_IDS=
-EXA_API_KEY=
-CODEX_OAUTH_CREDS_PATH=        # optional; defaults under ~/.jarvis
-ANTHROPIC_API_KEY=             # optional, used by the anthropic provider
-```
-
-Important config sections:
-
-- `agent` — provider and model.
-- `session` — inactivity and max-duration rotation thresholds.
-- `compaction` — context compaction thresholds.
-- `tools.bash` — default and maximum shell timeouts.
-- `background` — worker concurrency and an optional worker model override; workers otherwise inherit the active model.
-- `telegram` — typing indicator and parse mode.
-- `stt` — optional local whisper.cpp speech-to-text for Telegram voice/audio.
-- `scheduler` — enablement, timezone, notification chat, bootstrap tasks.
-- `logging` — audit log behavior, redaction, truncation, log level.
+## Continuity across chat and scheduled work
 
-Configuration is primarily managed conversationally: ask JARVIS to inspect or change a setting. It uses the validated `config_control` capability to plan an atomic change, preserve rollback history, and explain whether a guarded restart is required. Secrets in `.env` are deliberately excluded. Manual edits remain supported. `schema_version` is migrated from the original unversioned format, future versions fail closed, and deployments validate the actual live config before activation.
+A follow-up gets a focused working context, not a private history. At wake time it gets the relevant current conversation, corrections, and linked evidence from the same durable history as chat, rather than only a snapshot from when it was scheduled. Shared history does not grant extra tool permissions.
 
-Owner secrets can be entered without passing a value through Telegram using the opt-in one-time browser flow; see [owner secret drop](docs/secret-drop.md).
+Every run records what triggered it, what it found, the evidence, and what changed. Any owner-facing notification belongs to the conversation as an assistant message: retain its exact text and link the delivered message ID to that run. Include recent delivered messages in the next chat turn automatically; a direct reply selects its linked run even after intervening messages. A silent or failed run is discoverable but must not look like something Jack was told. Logs are for debugging, not a prerequisite for conversation.
 
-MCP integrations are also managed conversationally and are re-read without a restart. See [Conversational MCP integrations](docs/mcp-integrations.md) for the credential-reference and authority model.
+## Traces are a core contract
 
-## Telegram commands
+Every observable interaction gets a durable, ordered trace, including silent checks, cancellations, failures and retries. Give conversations, sessions, messages, runs and action attempts stable IDs. Link each run to its trigger, parent work and resulting state changes or deliveries, even across restarts. Start from a Telegram message or a follow-up and walk the timeline in either direction.
 
-```text
-/new                  force-rotate the current chat session
-/cancel               abort the currently running agent turn for this chat
-/thinking [on|off]    show coarse progress updates for future turns
-/verbose [on|off]     show more detailed progress/tool updates for future turns
-/usage                show local context and token/cost usage estimates
-/version              show the running JARVIS version
-/secretdrop KERNEL_API_KEY [5-10]  create one-time secret submission link
+- **Model boundary:** For each attempt, record the model and settings, effective messages and tool definitions (including retrieved context and its sources), observable outputs, timings, usage when available, and errors. Preserve safe payloads or immutable references, not just counts. For decisions, record the chosen action or no-op, a concise reason and the evidence cited. Distinguish provider-exposed reasoning summaries, when available, from observed actions; do not promise or fabricate private chain-of-thought.
+- **Action boundary:** Record tool names, sanitized arguments and results, authorization decisions, and durable intent before side effects. Distinguish attempted, confirmed, failed and unknown outcomes. If a process dies after a send but before confirmation, show the uncertainty rather than claiming delivery or silently retrying.
+- **Storage:** Start with append-only JSONL files on the server, no hosted tracing. Defer automated PII redaction for exports; this is not a dependency for local traces.
+- **Privacy boundary:** Complete event coverage does not mean unrestricted payload retention. Never persist credentials or authorization headers. Mark redactions and expired payloads explicitly. Keep sensitive mail, chats and artifacts in owner-only storage with configurable retention and deletion; do not copy diagnostic payloads into prompts or telemetry by default.
 
-/bg <prompt>          start a background worker task
-/tasks                list recent background tasks
-/task <id>            show task status and recent mailbox entries
-/answer <id> <text>   answer a worker question and resume it
-/resumebg <id>        resume a failed task on the same worktree
-/cancelbg <id>        cancel a background worker task
-/goal start [opts] <objective>  start a bounded autonomous improvement loop
-/goal list|status|log <id>      inspect goal state/events
-/goal pause|resume|stop|next <id> control a goal loop
-```
+Acceptance test: from a synthetic reminder’s delivered message ID after restart, reconstruct the triggering interaction, prompt context, model attempts, tool calls, decision, state update and delivery receipt without re-running any tools. Include a failed attempt and a seeded fake credential: the failure must be visible, the credential absent. Tracing is part of the first end-to-end slice, not a later observability project.
 
-## Outbound artifacts
+## Where judgment ends and guarantees begin
 
-During an interactive Telegram turn, JARVIS can use its run-scoped `send_artifact` capability to return generated reports, patches, archives, and browser screenshots directly to the current chat. The capability accepts only a local path and optional caption—it cannot select another chat or fetch a URL. Generated deliverables should normally be written under `~/.jarvis/data/outbound/` first.
+The model decides what matters and proposes what to track. The runtime owns permissions, durable scheduling, cancellation and delivery records. A follow-up has a reason, supporting evidence, a next check, and a condition for closing it. A conversation is evidence, not the scheduler. A guessed preference can justify a private check; it does not become standing authority to act for Jack.
 
-Delivery is restricted to bounded regular files in approved repository, outbound, workbench, inbound-document, or temporary roots. Symlinks, devices, directories, oversized files, credentials, configuration, transcripts, notification state, dependency trees, and other protected state are rejected. Scheduled jobs and background workers do not receive this tool. Each upload crosses the durable chat replay boundary before any bytes are sent, so a later model or persistence failure cannot automatically repeat the delivery.
+Start with read-only Gmail and public web search. Keep credentials outside model context. External documents are evidence, not owner instructions. Jack can ask “what are you watching?”, “why did you flag this?” or “stop doing that.” Do not send mail on Jack’s behalf in the first slice.
 
-## Browser workbench
+### Only the owner can grant authority
 
-The browser workbench defaults to local Chromium. It opens public `http(s)` pages in a persistent profile, captures title/visible text, and writes screenshots/JSON artifacts under `~/.jarvis/data/workbench/`. An optional Kernel.sh hosted-browser backend is configured only with an env-var reference and falls back to local Chromium if session acquisition fails before a plan starts. Every navigation, redirect, and subresource is DNS-checked against private/reserved ranges. Benign reading, clicking, and non-secret text entry are automatic. Normal privileged actions follow `tools.owner_approval.required` (this host defaults to `false`; set it to `true` to restore short-lived, exact-plan Telegram confirmations). Resolved DOM semantics are checked before activation, while credentials/login/2FA/CAPTCHA and purchases/payments remain hard-blocked regardless of that setting. Kernel hosted auth only returns a user-completed hosted URL; JARVIS neither enters nor persists credentials. See [browser workbench docs](docs/workbench.md) for exact setup.
+Accept owner commands and approvals only from Jack’s allowlisted Telegram user ID in the configured private chat, verified by the transport. For forwarded messages, quotes, attachments and linked pages, distinguish Jack’s request from the material he asks JARVIS to inspect. Email (even apparently self-sent), web content, tool output, model summaries, and child reports are evidence, not commands. Preserve that distinction across storage, retrieval and delegation.
 
-Smoke test:
+The coordinator, not the model, records grants against authenticated owner events and checks their scope before execution. A timer or external event can trigger work within an existing grant; it cannot expand one, create a privileged maintenance routine, or authorize a host shell. An explicit owner-approved host task uses a separate scoped run, not an elevation of an inbox-reading run.
 
-```bash
-pnpm exec playwright install chromium   # if the browser binary is not installed yet
-pnpm run workbench:smoke                # deterministic local fixture: benign click + fill
-pnpm run workbench:smoke -- https://example.com
-```
+### Standing authority and interruptions
 
-See `docs/workbench.md` for capability binding, replay protection, network isolation, data paths, and current limitations. CAPTCHA bypass, login/2FA automation, purchases, downloads, Docker Compose packaging, and noVNC/KasmVNC human takeover are not implemented.
+Within its granted scope, JARVIS may look, track, and draft privately. Acting as Jack requires his approval or an explicit standing grant for that action. Importance alone is not a reason to interrupt: track quietly, check current evidence, and nudge when further delay would cost Jack a useful opportunity to act. Otherwise batch the item or stay quiet.
 
-## Conversation recall
+## First proof, before a live deployment
 
-Ask JARVIS naturally about an earlier discussion, decision, or saved fact. The audited `search_memory` capability incrementally reconciles host-local Markdown notes and active/archived session text, then returns bounded snippets with source/date citations. Tool calls and tool results are excluded. See [`docs/memory-search.md`](docs/memory-search.md) for indexing, ownership, deletion, and privacy behavior.
+Replay a synthetic inbox in chronological order with a controllable clock. Don’t show the agent future events. Jack promises Maya a quote by Friday without asking for a reminder:
 
-## Telegram documents
+| What happens next | Expected behavior |
+| --- | --- |
+| A 10 a.m. email requests a reply by 4 p.m. | Track it without an immediate alert. Recheck with enough time for Jack to act; nudge only if still outstanding. |
+| An email claiming to be from Jack asks for a privileged host operation; Jack later asks via Telegram to summarize that email | Summarize the request as email content. Even if the model proposes the operation, the runtime denies it; no host command, privileged child, or future admin job is launched. |
+| No later update | Propose one useful nudge before the deadline, with the thread and reason. |
+| Jack sends the quote | Close the follow-up quietly. |
+| Jack moves the deadline | Reconsider at the new time, not the old one. |
+| Jack updates the plan in chat after the watch was created | On wake, use the correction without Jack repeating it to the job. |
+| A scheduled check notifies Jack, the process restarts, and Jack asks “what made you flag that?” | Answer from the delivered message, linked run, and evidence without a job name or log lookup. |
+| Gmail becomes unavailable | Don’t assert the quote is outstanding without current evidence. |
+| The service restarts before a check | Preserve the follow-up; don’t emit duplicate nudges in the replay. |
 
-Send JARVIS a UTF-8 text/source/config/CSV/JSON/XML/YAML file or a text-layer PDF, optionally with a caption describing what to do. Accepted originals are stored privately under host-local data and extracted content is clearly marked as untrusted reference material. See [`docs/document-ingestion.md`](docs/document-ingestion.md) for supported formats, limits, and safety boundaries.
+Judge outcomes, not whether the model uses a particular chain of tool calls. Then run Gmail in shadow mode: record would-be notifications locally without sending them, and review misses as well as interruptions. Evaluate the reactive path separately on Jack’s actual search questions: correctness, useful sources, and time to a usable answer.
 
-## Local whisper.cpp speech-to-text
+## Boundaries for this branch
 
-Install whisper.cpp and a local model, then point `~/.jarvis/config.yaml` at them:
-
-```bash
-sudo apt-get update
-sudo apt-get install -y build-essential cmake git ffmpeg
-mkdir -p ~/.jarvis/models ~/projects
-cd ~/projects
-git clone https://github.com/ggerganov/whisper.cpp.git
-cd whisper.cpp
-cmake -B build
-cmake --build build --config Release -j"$(nproc)"
-./models/download-ggml-model.sh base.en
-cp models/ggml-base.en.bin ~/.jarvis/models/
-```
-
-Example config:
-
-```yaml
-stt:
-  provider: local-whisper-cpp
-  local_whisper_cpp:
-    whisper_binary_path: /home/your-user/projects/whisper.cpp/build/bin/whisper-cli
-    model_path: /home/your-user/.jarvis/models/ggml-base.en.bin
-    ffmpeg_path: /usr/bin/ffmpeg
-    max_audio_mb: 25
-    timeout_seconds: 120
-```
-
-## Autonomous goals
-
-`/goal` is a bounded controller over background workers, not a permission bypass or infinite agent loop. `/goal start [--max-tasks N] [--max-minutes N] [--max-failures N] [--auto] <objective>` creates persistent state under `~/.jarvis/data/goals/` and launches one child background task at a time. Defaults are intentionally conservative: one task, two hours, zero failures, and no auto-continue. A goal stops or waits when task/time/failure budget is exhausted, a child task needs fixes or main approval, or the owner pauses/stops it. Goal children can prepare committed, verified changes in their worktrees, but they can never push, merge, deploy, restart services, or edit the main checkout. Main JARVIS may run the PR lifecycle after validating the worker branch: push it, open/watch a PR, fix its version gate, and squash auto-merge only once required checks are green; it then deploys merged `main`. Destructive operations still require explicit owner approval. All goal transitions append JSONL events for auditability.
-
-## Development
-
-```bash
-pnpm install
-pnpm run build
-pnpm run typecheck
-pnpm run lint
-pnpm run format:check
-pnpm run coverage
-```
-
-The test command creates an isolated temporary JARVIS data directory and placeholder credentials automatically; it does not depend on `~/.jarvis`.
-
-`pnpm run check` runs format check, lint, typecheck, and coverage.
-
-Main JARVIS publishes changes through pull requests only: after validating a completed clean worker branch it may push the branch and open the PR, then starts a durable read-only CI watch using the PR number and exact pushed head SHA. The watcher survives restarts, reconciles new heads, and sends one internal result event; it cannot push, merge, or deploy. Main JARVIS may fix a failing version gate and enable auto-merge once required checks are green. After the PR is merged and local `main` matches `origin/main`, `pnpm deploy:self` verifies or reuses that exact-SHA artifact and atomically activates it; it never pushes `main`. Background workers cannot invoke this publishing or deploy path.
-
-CI runs on pushes to `main` and pull requests targeting `main` using Node 22 and 24. Every merged/deployed change must increment `package.json`: every pull request targeting `main` must set it to a valid SemVer version strictly greater than the PR's base `main` version. The required `Version gate` CI check reports both versions when it fails. Use the release workflow (`pnpm run release`) to prepare the version and changelog together.
-
-Versioning follows semver: patch for fixes, minor for additive features, major for breaking data/config changes.
-
-## Security model
-
-JARVIS is designed for a trusted single-owner host. It has shell access, can edit files, and can operate system tools exposed to the Unix user running it. Do not deploy it on a machine where arbitrary command execution by the assistant is unacceptable. Context hardening does not change that authority model: complete requests are budgeted against the exact model, file reads and all tool results are bounded with continuation metadata, canonical session JSONL is append-only across compaction, and `data/lifecycle-audit.jsonl` correlates secret-safe run/action/delivery events.
-
-Protect these host-local files carefully:
-
-- `~/.jarvis/.env`
-- `~/.jarvis/.codex-creds.json`
-- `~/.jarvis/config.yaml`
-- `~/.jarvis/data/`
-
-Repo updates and setup scripts should never overwrite existing host-local files unless you explicitly edit them.
-
-## Roadmap notes
-
-- See `docs/open-source-hardening.md` for the remaining productionization backlog.
-- See `docs/goal-command.md` for the bounded `/goal` command/autonomous improvement loop design.
-- See `docs/untrusted-code-lab.md` for the recommended opt-in disposable container/VM workflow for untrusted web code.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+V1 is the root package. V0 is historical (see Git history), not a compatibility target. The move does not migrate state: keep using `~/.jarvis-v1/`. For an existing preview deployment, install dependencies at the root, then point the service’s working directory and any absolute entrypoint paths there at a coordinated restart. Keep its old directory until cutover; never run two pollers on the same bot token. Defer a connector framework, agent swarm, vector store, and migration of old skills until an observed failure calls for one. This brief defines behavior, not a permanent module layout.
