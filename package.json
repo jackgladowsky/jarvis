@@ -11,6 +11,7 @@
     "chat": "node src/start-chat.mjs",
     "mcp:check": "node --env-file-if-exists=\"$HOME/.jarvis/chat.env\" src/check-mcp.mjs",
     "trace": "node src/inspect-trace.mjs",
+    "trace:report": "node src/trace-report.mjs",
     "test": "node --test test/*.test.mjs scripts/check-pr-version.test.mjs"
   },
   "dependencies": {
