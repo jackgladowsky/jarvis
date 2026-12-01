@@ -31,7 +31,7 @@ test('exact Serve owner on private socket needs no cookie, including after resta
   t.after(() => rm(dist, { recursive: true, force: true }));
   await writeFile(join(dist, 'index.html'), 'test');
   const socketPath = join(dist, 'test.sock');
-  const options = { ...config, dist, history: () => ['private'], run: async (_text, emit) => { emit('done', {}); return true; } };
+  const options = { ...config, dist, history: () => ['private'], approvals: { decide: async (id, choice) => id === 'test' && choice === 'DENY_ONCE' }, run: async (_text, emit) => { emit('done', {}); return true; } };
   const who = { 'Tailscale-User-Login': login };
   for (let i = 0; i < 2; i++) {
     const server = await createWebServer(options);
@@ -42,9 +42,11 @@ test('exact Serve owner on private socket needs no cookie, including after resta
       assert.deepEqual(JSON.parse(res.text), { messages: ['private'], auth: 'tailscale' });
       assert.equal(res.headers['set-cookie'], undefined);
       for (const headers of [{}, { 'Tailscale-User-Login': 'other@example.test' }, { 'Tailscale-User-Login': [login, login] }]) {
-        for (const route of ['history', 'events', 'login', 'chat']) assert.equal((await call(addr, route, { ...headers, origin }, ['login','chat'].includes(route) ? {} : undefined)).status, 403);
+        for (const route of ['history', 'events', 'login', 'chat', 'approval']) assert.equal((await call(addr, route, { ...headers, origin }, ['login','chat','approval'].includes(route) ? {} : undefined)).status, 403);
       }
       assert.equal((await call(addr, 'chat', { ...who, origin: 'https://other.example' }, { text: 'hi' })).status, 403);
+      assert.equal((await call(addr, 'approval', { ...who, origin: 'https://other.example' }, { id: 'test', choice: 'DENY_ONCE' })).status, 403);
+      assert.equal((await call(addr, 'approval', { ...who, origin }, { id: 'test', choice: 'DENY_ONCE' })).status, 200);
       assert.equal((await call(addr, 'chat', { ...who, origin }, { text: 'hi' })).status, 200);
     } finally { await new Promise(resolve => server.close(resolve)); }
   }

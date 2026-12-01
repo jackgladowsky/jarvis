@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createWebApprovals } from '../src/web/approvals.mjs';
+import { withWebOwnerTurn, currentOwnerTurn } from '../src/owner-turn.mjs';
+
+const owner = 41, run = fn => withWebOwnerTurn(owner, 'run-a', fn);
+const request = { name: 'search_threads', target: 'in:inbox', toolCallId: 'x', choices: ['ALLOW_ONCE','DENY_ONCE'] };
+test('web decisions are owner/run scoped, offered, journaled and single use', async () => {
+  const seen = [], writes = [], gate = Promise.withResolvers();
+  const a = createWebApprovals({ owner, record: async e => { writes.push(e); await gate.promise; } });
+  a.subscribe(cards => seen.push(cards));
+  await assert.rejects(a.ask(request)); await assert.rejects(withWebOwnerTurn(42,'run',() => a.ask(request)));
+  const decision = run(() => a.ask(request)); const [{id}] = a.list();
+  assert.deepEqual(Object.keys(seen.at(-1)[0]).sort(), ['choices','expiresAt','id','name','runId','target']);
+  assert.equal(await a.decide(id,'ALLOW_TOOL_ALWAYS'),false); assert.equal(await a.decide('missing','ALLOW_ONCE'),false);
+  const accepted = a.decide(id,'ALLOW_ONCE'); assert.equal(await a.decide(id,'DENY_ONCE'),false);
+  assert.equal(writes[0].runId,'run-a'); gate.resolve(); assert.equal(await accepted,true); assert.equal(await decision,'ALLOW_ONCE');
+  assert.deepEqual(a.list(),[]); assert.equal(await a.decide(id,'ALLOW_ONCE'),false);
+});
+test('closed, aborted, expired or unrecorded cards cannot grant permission', async () => {
+  for (const failure of ['abort','expired','trace','close','scope']) {
+    const a = createWebApprovals({ owner, ttl: failure === 'expired' ? 8 : 1000, record: async () => { if (failure === 'trace') throw Error(); } });
+    const c = new AbortController(); let answer;
+    const done = run(() => { answer = a.ask({ ...request, signal:c.signal }); return failure === 'scope' ? undefined : answer; });
+    const [{id}] = a.list(); const rejected = assert.rejects(done ?? answer);
+    if (failure === 'abort') c.abort(); else if (failure === 'close') a.close();
+    else if (failure !== 'expired') { assert.equal(await a.decide(id,'ALLOW_ONCE'),false); a.close(); }
+    await rejected; assert.equal(await a.decide(id,'ALLOW_ONCE'),false); assert.equal(currentOwnerTurn(),undefined);
+  }
+});

@@ -39,7 +39,8 @@ async function json(req) {
   catch { throw new BadRequest('Invalid JSON.'); }
 }
 
-export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, run, ready = () => true }) {
+export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, approvals, run, ready = () => true }) {
+  if (approvals && !tailscaleLogin) throw new Error('Owner approvals require exact Tailscale authentication');
   const indexPath = join(dist, 'index.html');
   const secret = tailscaleLogin ? undefined : digest(passcode);
   const sessions = new Map();
@@ -120,12 +121,20 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
       // Subscribe and snapshot synchronously, so reconnect never misses the
       // transition between catch-up and the next committed message.
       const off = subscribe(message => write(`event: row\ndata: ${JSON.stringify(message)}\n\n`));
+      const cards = rows => write(`event: approvals\ndata: ${JSON.stringify(rows)}\n\n`);
+      const stopCards = approvals?.subscribe(cards);
+      if (approvals) cards(approvals.list());
       const timer = setInterval(() => write(': heartbeat\n\n'), 15_000).unref();
-      res.once('close', () => { off(); clearInterval(timer); });
+      res.once('close', () => { off(); stopCards?.(); clearInterval(timer); });
       write(`event: snapshot\ndata: ${JSON.stringify(history())}\n\n`);
       return;
     }
     if (method === 'GET' && url === `${api}history`) return send(res, 200, { messages: history(), ...(tailscaleLogin && { auth: 'tailscale' }) });
+    if (method === 'POST' && url === `${api}approval` && approvals) {
+      const value = await json(req);
+      if (!await approvals.decide(value?.id, value?.choice)) return send(res, 409, { error: 'This permission request is no longer available.' });
+      return send(res, 200, { ok: true });
+    }
     if (method !== 'POST' || url !== `${api}chat`) return send(res, 404, { error: 'Not found.' });
     if (!ready()) return send(res, 503, { error: 'JARVIS is starting up. Try again in a moment.' });
     const value = (await json(req))?.text;
