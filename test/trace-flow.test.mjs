@@ -12,6 +12,8 @@ import { instrumentModelRuntime, subscribeSessionTrace } from '../src/trace/mode
 import { openRunSession } from '../src/pi-session.mjs';
 import { attachOwnerChat } from '../src/telegram/telegram-chat.mjs';
 import { guardTool } from '../src/turn-tools.mjs';
+import { createRecentChatRestore } from '../src/memory/recent-chat.mjs';
+import { currentOwnerTurn } from '../src/owner-turn.mjs';
 
 test('reconstruct an owner DM, two inference attempts, a long tool result and a delivery from disk', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'jarvis-trace-flow-'));
@@ -37,6 +39,7 @@ test('reconstruct an owner DM, two inference attempts, a long tool result and a 
       yield {type:'done', reason:message.stopReason, message};
     }, result:async () => message };
   };
+  const fixtureStream = rt.streamSimple;
   instrumentModelRuntime(rt, trace.record);
   const lookup = guardTool({name:'jarvis_lookup',label:'Lookup',description:'Synthetic tool.',
     parameters:{type:'object',properties:{query:{type:'string'}},required:['query']},
@@ -48,7 +51,7 @@ test('reconstruct an owner DM, two inference attempts, a long tool result and a 
   let handler;
   attachOwnerChat({ on: (_,fn) => handler=fn },chatId,session,{record:trace.record});
   await handler({message:{message_id:7,chat:{id:chatId,type:'private'},from:{id:chatId,is_bot:false},text:'Inspect this.'},
-    replyWithChatAction: async()=>{}, reply:async text=>{assert.equal(text,'Measured.');return {message_id:8,text};}});
+    replyWithChatAction: async()=>{}, reply:async text=>{assert.equal(text,'Measured.');return {message_id:8,text,chat:{id:chatId,type:'private'},from:{id:55,is_bot:true}};}});
   await handler({message:{message_id:9,chat:{id:chatId,type:'private'},from:{id:chatId,is_bot:false},text:'Check again.'},
     replyWithChatAction:async()=>{}, reply:async()=>({message_id:10})});
   await trace.flush();
@@ -83,4 +86,25 @@ test('reconstruct an owner DM, two inference attempts, a long tool result and a 
   const timeline = stdout.trim().split('\n').map(JSON.parse);
   assert.equal(timeline.length, turn.length);
   assert.ok(timeline.every(e=>e.sessionId===sessionId && e.runId===inbound.runId));
+
+  // New Pi session, same bot: peek at actual model inputs without a second poller.
+  const fresh = await openRunSession({ cwd:dir, agentDir:dir, modelRuntime:rt, model });
+  t.after(() => fresh.dispose());
+  const restoreEvents = [];
+  const restore = createRecentChatRestore({ root:store, ownerId:chatId, session:fresh, limit:40,
+    record:async e => { assert.equal(currentOwnerTurn(), undefined); restoreEvents.push(e); } });
+  const contexts = [];
+  rt.streamSimple = (m,c,o) => { contexts.push(JSON.stringify(c.messages)); return fixtureStream(m,c,o); };
+  attachOwnerChat({ on:(_,fn) => handler=fn },chatId,fresh,{restore});
+  const update = (id,text,from=chatId) => handler({me:{id:55},message:{message_id:id,chat:{id:chatId,type:'private'},from:{id:from,is_bot:false},text},
+    replyWithChatAction:async()=>{},reply:async()=>({message_id:id+1})});
+  await update(11,'untrusted',89); assert.deepEqual(restoreEvents, []);
+  await update(12,'What was I checking?'); await update(14,'Thanks');
+  assert.equal(contexts.length, 2); assert.equal(restoreEvents.length, 1);
+  assert.equal(restoreEvents[0].count, 3); // two DMs, one verifiable receipt
+  for (const c of contexts) {
+    assert.equal(c.split('Inspect this.').length - 1, 1);
+    assert.ok(c.includes('Measured.') && c.includes('Check again.') && c.includes('What was I checking?'));
+    assert.ok(!c.includes(big) && !c.includes('fixture-call') && !c.includes('untrusted'));
+  }
 });

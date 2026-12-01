@@ -223,6 +223,16 @@ async function privateFile(path, flags, repair = true) {
   }
 }
 
+// Stream envelopes without opening referenced model/tool payloads. Use the same
+// private, no-follow file checks as payload reconstruction; never repair on read.
+export async function* readSessionRows(sessionDir) {
+  await checkDirectory(sessionDir, 'check');
+  const file = await privateFile(join(sessionDir, 'events.jsonl'), constants.O_RDONLY, false);
+  try {
+    for await (const line of file.readLines()) yield JSON.parse(line);
+  } finally { await file.close(); }
+}
+
 // Read only the last complete row when reopening a session. A torn tail is an
 // error, not a reason to silently splice a new row onto corrupt data.
 async function lastRow(file) {

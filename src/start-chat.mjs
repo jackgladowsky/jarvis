@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Bot } from 'grammy';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
+import { createRecentChatRestore, restoreLimit } from './memory/recent-chat.mjs';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram/telegram-chat.mjs';
 import { attachStartupNotice } from './telegram/startup-notice.mjs';
@@ -24,6 +25,9 @@ async function main() {
     console.error('Set TELEGRAM_BOT_TOKEN, JARVIS_OWNER_ID and JARVIS_MODEL (see README.md).');
     return 1;
   }
+  let limit;
+  try { limit = restoreLimit(process.env.JARVIS_RESTORE_MESSAGES); }
+  catch { console.error('Set JARVIS_RESTORE_MESSAGES to an integer from 0 to 100.'); return 1; }
   process.umask(0o077);
   const dir = join(homedir(), '.jarvis');
   const agentDir = join(dir, 'pi');
@@ -39,7 +43,8 @@ async function main() {
   }
   const sessionManager = SessionManager.inMemory(cwd);
   const sessionId = sessionManager.getSessionId();
-  const trace = createSessionTrace({ dir: join(dir, 'traces', 'sessions'), sessionId, chatId: owner });
+  const traceDir = join(dir, 'traces', 'sessions');
+  const trace = createSessionTrace({ dir: traceDir, sessionId, chatId: owner });
   const record = async event => {
     try { await trace.record(event); }
     catch (error) { console.error(`Trace write failed: session ${sessionId}, event ${event.type}`); throw error; }
@@ -70,7 +75,8 @@ async function main() {
     deferredCatalog: tools.filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: session.systemPrompt });
   console.log(`Session trace: ${sessionId}`);
   console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);
-  attachOwnerChat(bot, owner, session, { record, lane });
+  const restore = createRecentChatRestore({ root: traceDir, ownerId: owner, session, limit, record });
+  attachOwnerChat(bot, owner, session, { record, lane, restore });
   attachStartupNotice(bot, owner, session, record);
   bot.catch(() => console.error('Telegram update failed; message and credentials omitted.'));
   const stop = () => { buttons?.close(); if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };

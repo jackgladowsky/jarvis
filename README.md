@@ -1,6 +1,6 @@
 # JARVIS
 
-JARVIS is Jack’s private Telegram assistant. It can inspect the host, search the public web, and read Gmail through approved MCP tools. It keeps a local trace of what it checked and what Telegram delivered. Chat context still resets on restart; durable conversation memory is next.
+JARVIS is Jack’s private Telegram assistant. It can inspect the host, search the public web, and read Gmail through approved MCP tools. It keeps a local trace of what it checked and what Telegram delivered. A restart opens a fresh Pi session and sends a greeting. On the next owner DM, JARVIS restores recent chat text, not old tool runs or approvals.
 
 ## Run the tests
 

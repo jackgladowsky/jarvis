@@ -1,6 +1,6 @@
 # Conversation memory for JARVIS
 
-**Status: proposed design, not live behavior.** Today Pi starts with an in-memory session. Private [traces](traces.md) survive a restart; earlier conversations do not automatically come back into the model’s working context. This document describes the next feature, not a new permission to read mail, run commands, or schedule work.
+**Implementation status:** recent-chat restore is implemented in the checkout and tested offline. On the first verified DM in a fresh Pi session it adds up to 40 previous owner messages and confirmed Telegram deliveries from the same bot and private chat, subject to an 8,000-token Pi estimate. The tool-free restart greeting still happens first and does not read that history. Older reply-target lookup, semantic search, and the remaining features below are proposals. None of this renews tool authority. See [setup](setup.md) for the switch and live acceptance check.
 
 **Decision:** restore recent conversation and exact Telegram reply targets automatically. Give the main chat agent a read-only `search_memory` tool for older, fuzzy references. Start **without** a separate context-composer model, semantic search on every DM, or a permissions matrix for hypothetical worker roles. The agent decides **when something is relevant**; the runtime decides **what it may read**. Embeddings point back to conversations. They are not themselves memories or evidence that a claim is true.
 

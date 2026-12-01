@@ -14,9 +14,15 @@
    pnpm chat
    ```
 
-4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. Context lasts for this process only. The preview is tool-free by default and has no persistent history or background actions. Set `JARVIS_NATIVE_TOOLS=host` to let verified owner DMs use Pi Bash and read on the actual server as the service user. This is not read-only or sandboxed: that account’s files and group privileges are accessible. Destructive-action confirmation is a model instruction, not an OS guarantee. Unset the flag to disable the host tools. Text files and private Pi output artifacts can be read under `~/.jarvis/workspace/`; [session traces](traces.md) are in `~/.jarvis/traces/sessions/`. Turn the flag off and restart to roll back; coordinate restarts because history is in memory.
+4. DM the bot two messages: “My test word is apricot” and “What was my test word?” Ctrl-C stops it. Only direct, non-forwarded owner text is accepted. The Pi session is in memory; restart continuity uses the private traces described below. The preview starts without host tools by default. Set `JARVIS_NATIVE_TOOLS=host` to let verified owner DMs use Pi Bash and read on the actual server as the service user. This is not read-only or sandboxed: that account’s files and group privileges are accessible. Destructive-action confirmation is a model instruction, not an OS guarantee. Unset the flag to disable the host tools. Text files and private Pi output artifacts can be read under `~/.jarvis/workspace/`; [session traces](traces.md) are in `~/.jarvis/traces/sessions/`. To disable the host tools, turn the flag off and coordinate a restart.
 
 After the first successful Telegram poll of each process, the chat agent gets a one-time startup event. It writes a short opening message to the configured owner with tools disabled for that turn. If generation fails, JARVIS sends a plain restart notice instead. Failed or uncertain sends aren't retried. No restart script is needed; the notification is part of normal startup.
+
+### Recent conversation after restart
+
+On the first verified owner DM after the greeting, JARVIS adds a dated history block to Pi: the last **40 messages total** by default, newest first for selection, oldest first for reading. Only accepted owner text and confirmed text receipts from the same bot and private chat count (each delivered chunk counts once). It drops whole older messages to stay within an **estimated 8,000 tokens** using Pi’s estimator. No raw tool results, approvals, undelivered drafts, or old requests to execute. Stale or unprovable legacy records are not a reason to guess. It does not request Telegram history or need a second database.
+
+Set `JARVIS_RESTORE_MESSAGES` to `0` to disable restore without disabling the restart greeting, or `1`–`100` to change the count. This limits context, not trace retention. Apply at a coordinated restart. To verify in Telegram, DM a fresh test word, restart when idle, check for the greeting, then ask “What was my test word?” without repeating it. Older reply-linked and semantic lookup are not part of this slice.
 
 ### Add a hosted MCP server
 

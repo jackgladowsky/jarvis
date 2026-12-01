@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { GrammyError } from 'grammy';
 import { traceMessageLink, withStartupTrace } from '../trace/model-trace.mjs';
 
-const event = 'One-time service event, not an owner request: JARVIS has started a fresh session and connected to Telegram. Open the conversation with Jack. In one short, witty line of your own, let him know you’re back. No tools, invented diagnostics, or claims about previous conversations. Output just the message.';
-const fallback = 'JARVIS restarted successfully, but I couldn’t generate my opening message. Send me a message to start the new conversation.';
+const event = 'One-time service event, not an owner request: JARVIS has started a fresh session and connected to Telegram. Open the conversation with Jack. In one short, witty line of your own, let him know you restarted and are back online. No tools, invented diagnostics, or claims about lost or restored conversations. Output just the message.';
+const fallback = 'JARVIS restarted successfully, but I couldn’t generate my opening message. Send me a message when you’re ready.';
 
 // Run in the actual chat session, before any inbound update can race this turn.
 async function greeting(session, signal) {

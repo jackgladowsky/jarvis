@@ -71,7 +71,7 @@ for (const mode of ['generated', 'generation-error', 'ambiguous-send']) {
     const finalContext = session.messages.at(-1);
     assert.equal(finalContext.customType, 'startup-delivery');
     if (mode === 'generation-error') {
-      assert.match(sends[0].text, /restarted successfully.*couldn’t generate.*new conversation/);
+      assert.match(sends[0].text, /restarted successfully.*couldn’t generate/);
       assert.equal(delivery.source, 'fallback');
       assert.notEqual(sends[0].text, line); // never send partial text from an errored response
     } else {

@@ -59,17 +59,19 @@ async function deliver(ctx, record, turn, text, kind) {
   }
 }
 
-export function attachOwnerChat(bot, ownerId, session, { record, lane } = {}) {
+export function attachOwnerChat(bot, ownerId, session, { record, lane, restore } = {}) {
   if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Expected a single positive Telegram owner ID');
   async function handle(ctx, text) {
     await ctx.replyWithChatAction('typing').catch(() => {});
+    // No historical text runs as an owner turn, and lifecycle turns never read it.
+    await restore?.(ctx.me?.id, ctx.message.message_id);
     let turn;
     let result;
     let kind = 'answer';
     try {
       result = await withOwnerTurn(ctx.message, ownerId, async () => {
         turn = currentOwnerTurn();
-        await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, chatId: ownerId, updateId: ctx.update?.update_id, message: ctx.message, text: ctx.message.text });
+        await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, chatId: ownerId, botId: ctx.me?.id, updateId: ctx.update?.update_id, message: ctx.message, text: ctx.message.text });
         return answer(session, text);
       });
     } catch {
@@ -86,11 +88,11 @@ export function attachOwnerChat(bot, ownerId, session, { record, lane } = {}) {
   }
   bot.on('message:text', async ctx => {
     const text = ownerText(ctx.message, ownerId);
-    if (!text) return;
+    if (!text || !Number.isSafeInteger(ctx.message.message_id) || ctx.message.message_id < 1) return;
     if (!lane) return handle(ctx, text);
     return lane.run(() => handle(ctx, text), () => withOwnerTurn(ctx.message, ownerId, async () => {
       const turn = currentOwnerTurn();
-      await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, updateId: ctx.update?.update_id,
+      await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, botId: ctx.me?.id, updateId: ctx.update?.update_id,
         message: ctx.message, text: ctx.message.text, status: 'busy' });
       await deliver(ctx, record, turn, 'Your earlier request is still open. If there’s a Gmail prompt, use its buttons. Please resend this message after the reply.', 'busy');
     }));
