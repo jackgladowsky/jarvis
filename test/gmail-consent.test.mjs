@@ -45,6 +45,16 @@ test('Calendar consent requests only event reads, never accepts a Gmail or combi
   }
 });
 
+test('write-mode consent requests only Calendar events and refuses narrower or broader grants', async () => {
+  const profile = googleProfiles.find(p => p.store === 'calendar-write');
+  for (const granted of [profile.scope, profile.scope + '.readonly', profile.scope + ' ' + scope]) {
+    const f = await attempt({ ...token, scope: granted }, 3000, profile);
+    assert.equal(f.auth.searchParams.get('scope'), 'https://www.googleapis.com/auth/calendar.events');
+    await f.callback(`state=${f.state}&code=fake`);
+    assert.equal(await f.done, granted === profile.scope);
+  }
+});
+
 test('denied, expired or over-scoped consent never installs a grant', async () => {
   for (const [suffix, tokens] of [['error=access_denied',token], ['code=fake',{...token,scope: scope+' email'}]]) {
     const f = await attempt(tokens); const res = await f.callback(`state=${f.state}&${suffix}`);

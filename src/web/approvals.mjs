@@ -18,22 +18,24 @@ export function createWebApprovals({ owner, record, ttl = 180_000 }) {
     publish();
   }
   return { list, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    async ask({ name, target, choices, toolCallId, signal }) {
+    async ask({ name, target, choices, toolCallId, signal, local = false }) {
       const turn = currentOwnerTurn();
       const profile = googleProfiles.find(p => Object.hasOwn(p.operations, name));
       if (closed || turn?.surface !== 'web' || currentOwnerId() !== owner || signal?.aborted ||
           !profile || typeof target !== 'string' || !target || target.length > 4096 ||
           !Array.isArray(choices) || !choices.includes('DENY_ONCE') || !choices.every(c => supported.has(c))) throw new Error('Invalid Google approval');
-      const card = { id: randomUUID(), runId: turn.runId, name, target, choices: [...choices], expiresAt: Date.now() + ttl };
+      const card = { id: randomUUID(), runId: turn.runId, name, target, choices: [...choices], ...(profile.operations[name].write && { write: true, local }), expiresAt: Date.now() + ttl };
       const inTurn = AsyncLocalStorage.snapshot();
       const p = { ...Promise.withResolvers(), profile, card, signal, toolCallId, active: () => inTurn(currentOwnerTurn) === turn && !signal?.aborted && Date.now() < card.expiresAt };
       p.abort = () => finish(p); p.timer = setTimeout(p.abort, ttl);
       pending.set(card.id, p); signal?.addEventListener('abort', p.abort, { once: true }); publish();
       return p.promise;
     },
-    async decide(id, choice) {
+    async decide(id, choice, writeShown) {
       const p = pending.get(id);
       if (!p || p.claimed || !p.card.choices.includes(choice) || !p.active()) return false;
+      // Older clients label every card read-only. Never accept their allow click on a mutation.
+      if (p.card.write && choice !== 'DENY_ONCE' && writeShown !== true) return false;
       p.claimed = true;
       try { await record({ type: `${p.profile.id}.permission.decision`, role: 'user', surface: 'web', runId: p.card.runId,
         toolCallId: p.toolCallId, toolName: p.card.name, promptId: id, choice }); }

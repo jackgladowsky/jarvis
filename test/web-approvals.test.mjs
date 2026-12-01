@@ -19,7 +19,13 @@ test('web decisions are owner/run scoped, offered, journaled and single use', as
 });
 test('Calendar card is restricted to the allowed operation, choices and current web owner', async () => {
   const events = [], a = createWebApprovals({ owner, record: async e => events.push(e) });
-  await assert.rejects(run(() => a.ask({ ...request, name: 'delete_event' })));
+  await assert.rejects(run(() => a.ask({ ...request, name: 'unregistered_operation' })));
+  const removal = run(() => a.ask({ ...request, name: 'delete_event', local: true }));
+  const [writeCard] = a.list();
+  assert.ok(writeCard.local && writeCard.write);
+  assert.equal(await a.decide(writeCard.id, 'ALLOW_ONCE'), false); // stale read-only UI
+  await a.decide(writeCard.id, 'DENY_ONCE');
+  assert.equal(await removal, 'DENY_ONCE');
   const pending = run(() => a.ask({ ...request, name: 'list_events', target: 'Primary calendar' }));
   const [card] = a.list();
   assert.equal(card.name, 'list_events');

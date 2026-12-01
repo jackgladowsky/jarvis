@@ -132,7 +132,7 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
     if (method === 'GET' && url === `${api}history`) return send(res, 200, { messages: history(), ...(tailscaleLogin && { auth: 'tailscale' }) });
     if (method === 'POST' && url === `${api}approval` && approvals) {
       const value = await json(req);
-      if (!await approvals.decide(value?.id, value?.choice)) return send(res, 409, { error: 'This permission request is no longer available.' });
+      if (!await approvals.decide(value?.id, value?.choice, value?.writeShown)) return send(res, 409, { error: 'This permission request is no longer available.' });
       return send(res, 200, { ok: true });
     }
     if (method !== 'POST' || url !== `${api}chat`) return send(res, 404, { error: 'Not found.' });

@@ -88,6 +88,34 @@ test('Calendar checks its own scope before refresh, preserves approval arguments
   noSecrets(f.events);
 });
 
+test('write grant is separate; never send a denied, expired or unconfirmed change to Google', async t => {
+  const entry = { name: 'calendar', adapter: 'calendar-readwrite', url: 'https://calendarmcp.googleapis.com/mcp/v1', toolExposure: { create_event: 'deferred', update_event: 'deferred', delete_event: 'deferred' } };
+  const writeScope = 'https://www.googleapis.com/auth/calendar.events', calls = [], input = { summary: 'Fixture', startTime: '2026-12-02T12:00:00', endTime: '2026-12-02T12:30:00' };
+  let choice = 'DENY_ONCE', challengeGoogle = false;
+  const f = await fixture(t, { entry, scope: writeScope, ask: r => { calls.push(r); return r.local ? choice : 'ALLOW_TOOL_ALWAYS'; },
+    call: rpc => challengeGoogle && !rpc.params.inputResponses ? challenge() : { structuredContent: { id: 'fixture-event' } } });
+  const [create, move, del] = f.tools;
+  await f.save(f.grantPath, { scope: writeScope + '.readonly', refresh_token: secrets.refresh });
+  await assert.rejects(owner(() => create.execute('read-grant', input)), /event read\/write consent/);
+  assert.equal(f.oauthRequests.length, 0);
+  await f.save(f.grantPath, { scope: writeScope, refresh_token: secrets.refresh });
+  await assert.rejects(owner(() => create.execute('missing-title', { startTime: input.startTime })), /Invalid/);
+  await owner(() => create.execute('personal', input));
+  assert.equal(calls.length, 0);
+  for (const [tool, args] of [[del, { eventId: 'fixture' }], [move, { eventId: 'fixture', startTime: input.startTime }], [create, { ...input, inviteEmail: 'guest@example.test' }]]) {
+    await assert.rejects(owner(() => tool.execute('denied', args)), /not confirmed/);
+    assert.deepEqual(calls.at(-1).choices, ['ALLOW_ONCE', 'DENY_ONCE']);
+  }
+  assert.equal(f.requests.length, 1);
+  choice = 'ALLOW_ONCE'; challengeGoogle = true;
+  await owner(() => create.execute('invite', { ...input, inviteEmail: 'guest@example.test' }));
+  assert.match(calls.at(-2).target, /guest@example.test/); assert.equal(calls.at(-2).local, true);
+  assert.deepEqual(calls.at(-1).choices, choices);
+  assert.deepEqual(f.requests.at(-1).rpc.params.arguments, { ...input, attendeeEmails: ['guest@example.test'] });
+  assert.deepEqual(f.requests.at(-1).rpc.params.arguments, f.requests.at(-2).rpc.params.arguments);
+  noSecrets(f.events);
+});
+
 function noSecrets(payload) {
   const text = JSON.stringify(payload);
   for (const secret of Object.values(secrets)) {

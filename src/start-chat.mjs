@@ -87,8 +87,11 @@ async function main() {
   const lane = googleEntries.length || process.env.JARVIS_WEB_ORIGIN ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
   const approvals = standalone ? createWebApprovals({ owner, record }) : undefined;
   const buttons = !standalone && googleEntries.length ? createGoogleButtons({ bot, ownerId: owner, record }) : undefined;
-  for (const entry of googleEntries) tools.push(...createGoogleTools(entry, { dir: join(dir, profileForEndpoint(entry.url).id), record,
-    ask: req => standalone ? approvals.ask(req) : lane.waitForTap(() => buttons.ask(req)) }));
+  for (const entry of googleEntries) {
+    const p = profileForEndpoint(entry.url, entry.adapter);
+    tools.push(...createGoogleTools(entry, { dir: join(dir, p.store ?? p.id), clientDir: join(dir, p.clientStore ?? p.id), record,
+      ask: req => standalone ? approvals.ask(req) : lane.waitForTap(() => buttons.ask(req)) }));
+  }
   if (process.env.JARVIS_SEARCH_MEMORY !== 'off') {
     memory = createSearchMemory({ dir, ownerId: owner, sessionId, record,
       ...(standalone && { webRecall: after => web.history.webRecall(after) }) });

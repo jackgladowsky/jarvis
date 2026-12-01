@@ -5,10 +5,10 @@ import { Entries, FindMessage, Fold, Icon, Mark, RichText } from './conversation
 import type { Message } from './conversation';
 import './style.css';
 
-const permissionTitle: Record<string, string> = { get_thread: 'Read Gmail thread?', search_threads: 'Search Gmail?', list_events: 'List primary calendar events?', search_events: 'Search primary calendar?' };
+const permissionTitle: Record<string, string> = { create_event: 'Create calendar event?', update_event: 'Move calendar event?', delete_event: 'Delete calendar event?', get_thread: 'Read Gmail thread?', search_threads: 'Search Gmail?', list_events: 'List primary calendar events?', search_events: 'Search primary calendar?' };
 const choiceLabels = { ALLOW_ONCE: 'Allow once', DENY_ONCE: 'Deny', ALLOW_TOOL_ALWAYS: 'Always allow this tool' };
 type Choice = keyof typeof choiceLabels;
-type Approval = { id: string; name: string; target: string; choices: Choice[] };
+type Approval = { id: string; name: string; target: string; write?: boolean; local?: boolean; choices: Choice[] };
 type StreamEvent = { type: 'accepted' | 'done'; message: Message } | { type: 'delta'; text: string } | { type: 'error' | 'warning'; error: string };
 const request = (name: string, payload?: unknown) => fetch(`./api/${name}`, payload === undefined ? undefined : {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
@@ -76,10 +76,10 @@ function App() {
     };
     return () => { active = false; events.close(); setLive(false); };
   }, [view]);
-  async function decide(id: string, choice: Choice) {
+  async function decide(id: string, choice: Choice, writeShown?: boolean) {
     if (deciding) return;
     setDeciding(id); setError('');
-    try { await requireOk(await request('approval', { id, choice })); setCards(old => old.filter(c => c.id !== id)); }
+    try { await requireOk(await request('approval', { id, choice, writeShown })); setCards(old => old.filter(c => c.id !== id)); }
     catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t record that decision.'); }
     finally { setDeciding(''); }
   }
@@ -168,8 +168,8 @@ function App() {
       </div>
       <div className="dock-wrap"><div className="dock">{away && <button className="latest" type="button" onClick={latest}><Icon name="down" /> Latest messages</button>}{error && <p className="error" role="alert">{error}</p>}
         {cards.map(card => <section className="permission" aria-label="Google permission" key={card.id}><strong>{permissionTitle[card.name] ?? card.name}</strong><p><code dir="auto">{card.target}</code></p>
-          <small>Read-only · {card.choices.includes('ALLOW_TOOL_ALWAYS') ? 'Always allow applies to future uses of this Google tool.' : 'This decision applies to this request.'}</small>
-          <div>{card.choices.map(c => <button disabled={!!deciding} type="button" key={c} onClick={() => void decide(card.id, c)}>{choiceLabels[c]}</button>)}</div></section>)}
+          <small>{card.write ? `${card.local ? 'JARVIS confirmation' : 'Google approval'} · Changes the calendar; guests may be notified` : 'Read-only'} · {card.choices.includes('ALLOW_TOOL_ALWAYS') ? 'Always allow applies to future uses of this Google tool.' : 'This decision applies to this request.'}</small>
+          <div>{card.choices.map(c => <button disabled={!!deciding} type="button" key={c} onClick={() => void decide(card.id, c, card.write)}>{choiceLabels[c]}</button>)}</div></section>)}
         {target && <div className="reply-preview"><span>Reply to {target.role === 'user' ? 'you' : 'Jarvis'} · {target.text.slice(0, 120)}</span><button aria-label="Cancel reply" onClick={() => setTarget(null)}><Icon name="close" /></button></div>}
         <form className="composer" onSubmit={send}><textarea ref={composer} aria-label="Message Jarvis" placeholder="Message Jarvis…" rows={1} maxLength={4000} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }

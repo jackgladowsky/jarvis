@@ -46,11 +46,13 @@ async function privateJson(dir, name, uid) {
   } finally { await file.close(); }
 }
 
-async function loadAuth(dir, scope) {
+async function loadAuth(dir, clientDir, scope) {
   const uid = process.geteuid();
-  const stat = await lstat(dir);
-  if (!stat.isDirectory() || stat.uid !== uid || (stat.mode & 0o077)) throw new Error();
-  const { web } = await privateJson(dir, 'client.json', uid);
+  for (const path of new Set([dir, clientDir])) {
+    const stat = await lstat(path);
+    if (!stat.isDirectory() || stat.uid !== uid || (stat.mode & 0o077)) throw new Error();
+  }
+  const { web } = await privateJson(clientDir, 'client.json', uid);
   const grant = await privateJson(dir, 'grant.json', uid);
   if (!nonempty(web?.client_id) || !nonempty(web.client_secret) || grant.scope !== scope || !nonempty(grant.refresh_token)) {
     throw new Error();
@@ -178,10 +180,10 @@ function privateEvidence(profile, name, result, secrets) {
 /** The coordinator owns the approval UI: present one button per offered choice,
  * display target as literal text, and resolve the exact enum or cancel (undefined).
  * Never pass model text or a server-supplied label back as a decision. */
-export function createGoogleTools(entry, { dir, record, ask }) {
+export function createGoogleTools(entry, { dir, clientDir = dir, record, ask }) {
   if (!entry) return [];
-  const profile = profileForEndpoint(entry.url);
-  if (!profile || entry.enabled !== true || entry.adapter !== `${profile.id}-readonly` ||
+  const profile = profileForEndpoint(entry.url, entry.adapter);
+  if (!profile || !entry.adapter || entry.enabled !== true ||
       !object(entry.headers) || Object.keys(entry.headers).length || !object(entry.toolExposure)) {
     throw new Error('Invalid protected Google entry');
   }
@@ -195,8 +197,9 @@ export function createGoogleTools(entry, { dir, record, ask }) {
       throw new Error('Invalid protected Google operation');
     }
     const { label, description, field, maxLength, pattern, fixedArgs, fields = { [field]: { maxLength, pattern } } } = operations[name];
+    const { required = field ? [field] : [], write = false } = operations[name];
     const guarded = guardTool({ name: localName, exposure, label, description,
-      parameters: { type: 'object', additionalProperties: false, required: field ? [field] : [],
+      parameters: { type: 'object', additionalProperties: false, required,
         properties: Object.fromEntries(Object.entries(fields).map(([k, spec]) => [k, { type: 'string', minLength: 1,
           maxLength: spec.maxLength, ...(spec.pattern && { pattern: spec.pattern.source }) }])) },
       async execute(toolCallId, params, signal) {
@@ -209,20 +212,32 @@ export function createGoogleTools(entry, { dir, record, ask }) {
         let complete = false;
         const active = () => !signal?.aborted && currentOwnerTurn() === turn;
         const args = { ...params, ...fixedArgs };
+        if (name === 'create_event' && args.inviteEmail) {
+          args.attendeeEmails = [args.inviteEmail];
+          delete args.inviteEmail;
+        }
         const target = field ? params[field] : `Primary calendar: ${JSON.stringify(args)}`;
+        const consent = profile.store === 'calendar-write' ? 'event read/write consent' : 'read-only consent';
         let stage = 'authentication unavailable';
         let authenticating = true;
         try {
           if (!active()) throw new Error();
           const { oauth, secrets } = await whileActive(deadline(networkTimeout, signal), async () => {
-            auth ??= loadAuth(dir, scope).catch(error => { auth = undefined; throw error; });
+            auth ??= loadAuth(dir, clientDir, scope).catch(error => { auth = undefined; throw error; });
             return auth;
           });
           if (!active()) throw new Error();
           const { token } = await whileActive(deadline(networkTimeout, signal), () => oauth.getAccessToken());
           if (!nonempty(token) || (oauth.credentials.scope !== undefined && oauth.credentials.scope !== scope)) throw new Error();
           authenticating = false;
-          stage = 'request failed';
+          // Google may already have an always-allow decision. Still bind destructive
+          // and potentially guest-visible changes to one fresh owner confirmation.
+          if (write && (name !== 'create_event' || args.attendeeEmails)) {
+            stage = 'change not confirmed';
+            const stop = deadline(approvalTimeout, signal);
+            if (!active() || !ask || await whileActive(stop, () => ask({ toolCallId, name, target, choices: ['ALLOW_ONCE', 'DENY_ONCE'], signal: stop, local: true })) !== 'ALLOW_ONCE' || stop.aborted) throw new Error();
+          }
+          stage = write ? 'change outcome unverified; check Calendar before attempting again' : 'request failed';
           if (!active()) throw new Error();
           let result = await call(endpoint, name, args, token, signal);
           if (!active()) throw new Error();
@@ -257,7 +272,7 @@ export function createGoogleTools(entry, { dir, record, ask }) {
               try { await call(endpoint, name, args, token, signal, reply, true); } catch { /* Do not retry denial. */ }
               throw new Error();
             }
-            stage = 'approved request did not complete';
+            stage = write ? 'approved change outcome unverified; check Calendar before attempting again' : 'approved request did not complete';
             result = await call(endpoint, name, args, token, signal, reply);
             if (!active()) throw new Error();
           }
@@ -269,8 +284,8 @@ export function createGoogleTools(entry, { dir, record, ask }) {
           // Never forward raw Google/SDK/UI errors, headers, prompts, or opaque state.
           if (error === unauthorized || (authenticating && active())) auth = undefined;
           const reason = stage === 'approval denied by owner' ? stage : !active() ? 'cancelled' : error === unauthorized
-            ? `authorization rejected. Reconnect ${service} with read-only consent` : authenticating
-              ? `authentication unavailable. Check the private ${service} setup or reconnect ${service} with read-only consent` : stage;
+            ? `authorization rejected. Reconnect ${service} with ${consent}` : authenticating
+              ? `authentication unavailable. Check the private ${service} setup or reconnect ${service} with ${consent}` : stage;
           throw new Error(`${service} ${reason}. No verified ${profile.evidence} result. Do not retry this turn.`);
         } finally {
           state.busy = false;
@@ -282,7 +297,7 @@ export function createGoogleTools(entry, { dir, record, ask }) {
     return { ...guarded, async execute(id, params, ...rest) {
       // Validate and copy before guardTool traces the arguments. Never trace extras
       // purporting to supply auth, approval state, or a destination.
-      const valid = object(params) && (!field || Object.hasOwn(params, field)) && Object.entries(params).every(([k, v]) =>
+      const valid = object(params) && required.every(k => Object.hasOwn(params, k)) && Object.entries(params).every(([k, v]) =>
         Object.hasOwn(fields, k) && nonempty(v) && v.length <= fields[k].maxLength && v.isWellFormed() &&
         !/[\p{C}\p{Zl}\p{Zp}]/u.test(v) && (!fields[k].pattern || fields[k].pattern.test(v)));
       if (!valid) throw new Error(`Invalid ${service} ${field ?? 'arguments'}.`);

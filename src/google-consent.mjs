@@ -1,7 +1,7 @@
 // Interactive setup only. This code does not run in the Telegram service.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { link, lstat, open, readFile, unlink } from 'node:fs/promises';
+import { link, lstat, mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -46,7 +46,7 @@ export async function startConsent({ oauth, save, profile = gmail, port = 18764,
         ok = true;
       }
     } catch { /* Don't log Google SDK exceptions: they may include credentials or request bodies. */ }
-    reply(ok ? 200 : 400, ok ? `Read-only ${profile.label} grant saved. You can close this tab.` : 'Consent did not complete. No new grant saved.');
+    reply(ok ? 200 : 400, ok ? `${profile.label} grant saved. You can close this tab.` : 'Consent did not complete. No new grant saved.');
     clearTimeout(timer); server.close(); resolve(ok);
   });
   await new Promise((yes, no) => { server.once('error', no); server.listen(port, '127.0.0.1', yes); });
@@ -55,13 +55,15 @@ export async function startConsent({ oauth, save, profile = gmail, port = 18764,
 }
 
 export async function main(id) {
-  const profile = googleProfiles.find(p => p.id === id);
-  if (!profile) throw new Error('Expected gmail or calendar');
+  const profile = googleProfiles.find(p => (p.store ?? p.id) === id);
+  if (!profile) throw new Error('Unknown Google profile');
   if (!process.stdout.isTTY) throw new Error('Interactive terminal required');
   process.umask(0o077);
-  const dir = join(homedir(), '.jarvis', profile.id);
-  const clientPath = join(dir, 'client.json'), dest = join(dir, 'grant.json');
-  for (const [path, directory] of [[dir, true], [clientPath, false]]) {
+  const base = join(homedir(), '.jarvis'), dir = join(base, profile.store ?? profile.id);
+  const clientDir = join(base, profile.clientStore ?? profile.id);
+  if (profile.store) await mkdir(dir, { mode: 0o700, recursive: true });
+  const clientPath = join(clientDir, 'client.json'), dest = join(dir, 'grant.json');
+  for (const [path, directory] of [[dir, true], [clientDir, true], [clientPath, false]]) {
     const s = await lstat(path);
     if (s.uid !== process.getuid() || (s.mode & 0o077) || !(directory ? s.isDirectory() : s.isFile())) throw new Error('Unsafe credential location');
   }
@@ -81,10 +83,10 @@ export async function main(id) {
   } });
   console.log(`Open this Google link in the browser on the computer running SSH (valid for 10 minutes):\n\n${url}\n`);
   if (!await done) { console.error('Consent denied, failed, or expired. No new grant saved.'); return 1; }
-  console.log(`Verified the ${profile.label} read-only grant and saved it privately.`); return 0;
+  console.log(`Verified the ${profile.label} grant (${profile.scope}) and saved it privately.`); return 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { process.exitCode = await main(process.argv[2]); }
-  catch { console.error('Usage: node src/google-consent.mjs gmail|calendar. Check the private client file, terminal, and local port.'); process.exitCode = 1; }
+  catch { console.error('Usage: node src/google-consent.mjs gmail|calendar|calendar-write. Check the private client file, terminal, and local port.'); process.exitCode = 1; }
 }

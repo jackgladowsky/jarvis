@@ -176,6 +176,11 @@ test('Google OAuth selects only a pinned read-only profile and never a configura
   }
   await reject(wrap({ ...calendar, oauth: undefined, adapter: 'standard', serverUrl: 'https://CALENDARMCP.GOOGLEAPIS.COM.:443/mcp/v1self' }, 'other'));
   await reject({ mcpServers: { agenda: calendar, second: calendar } });
+  const write = { ...calendar, oauth: undefined, adapter: 'calendar-readwrite', toolExposure: { delete_event: 'deferred', search_events: 'deferred' } };
+  await save(wrap(write, 'calendar'));
+  assert.equal((await loadMcpConfig(path))[0].adapter, 'calendar-readwrite');
+  await reject({ mcpServers: { agenda: calendar, second: write } });
+  await reject(wrap({ ...write, serverUrl: gmail }, 'agenda'));
 });
 
 test('requires an exact 0600 owner file, private parent, and no links or special files', async t => {

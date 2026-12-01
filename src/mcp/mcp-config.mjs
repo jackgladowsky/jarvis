@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { localMcpToolName } from './mcp-tool-names.mjs';
-import { googleProfiles, profileForEndpoint, protectedGoogleHost } from './google-profiles.mjs';
+import { adapterFor, googleProfiles, profileForEndpoint, protectedGoogleHost } from './google-profiles.mjs';
 
 const limit = 64 * 1024;
 const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
@@ -159,7 +159,7 @@ function normalize(config) {
     if ('oauth' in server && (server.oauth !== 'google' || !profile || 'adapter' in server)) throw invalid('unsupported OAuth configuration');
     const { enabled = true, exposure, headers: rawHeaders, toolExposure,
       adapter = profile ? `${profile.id}-readonly` : 'standard' } = server;
-    if (typeof enabled !== 'boolean' || exposure !== 'hidden' || (adapter !== 'standard' && !googleProfiles.some(p => adapter === `${p.id}-readonly`))) {
+    if (typeof enabled !== 'boolean' || exposure !== 'hidden' || (adapter !== 'standard' && !googleProfiles.some(p => adapter === adapterFor(p)))) {
       throw invalid('expected hidden exposure, a boolean enabled flag and a supported adapter');
     }
     if (!object(toolExposure)) throw invalid('expected an exact toolExposure allowlist');
@@ -175,9 +175,9 @@ function normalize(config) {
     const reserved = googleProfiles.find(p => p.id === name);
     if (reserved && reserved !== profile) throw invalid(`${reserved.label} requires its read-only adapter`);
     if (adapter !== 'standard') {
-      const policy = googleProfiles.find(p => adapter === `${p.id}-readonly`);
-      if (profile !== policy || Object.keys(headers).length || tools.some(([tool]) => !Object.hasOwn(policy.operations, tool))) {
-        throw invalid(`${policy.label} requires its exact endpoint, no headers, and read-only tools`);
+      const policy = googleProfiles.find(p => adapter === adapterFor(p));
+      if (rawUrl !== policy.endpoint || Object.keys(headers).length || tools.some(([tool]) => !Object.hasOwn(policy.operations, tool))) {
+        throw invalid(`${policy.label} requires its exact endpoint, no headers, and its allowlisted tools`);
       }
       if (enabled && enabledProfiles.has(policy.id)) throw invalid(`only one enabled ${policy.label} entry is supported`);
       if (enabled) enabledProfiles.add(policy.id);

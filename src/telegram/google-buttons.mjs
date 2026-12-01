@@ -123,7 +123,7 @@ export function createGoogleButtons({ bot, ownerId, record, ttlMs = maxTtl }) {
     else removeKeyboard(messageId);
   }
 
-  async function ask({ toolCallId, name, target, choices, signal }) {
+  async function ask({ toolCallId, name, target, choices, signal, local = false }) {
     if (closed) throw new Error('Gmail approval closed');
     // Like tool execution, this relies on the service entering turns only for its configured owner.
     const turn = currentOwnerTurn();
@@ -134,14 +134,13 @@ export function createGoogleButtons({ bot, ownerId, record, ttlMs = maxTtl }) {
     }
     const offered = new Set(Array.isArray(choices) ? [...labels.keys()].filter(choice => choices.includes(choice)) : []);
     if (!offered.size) throw new Error('No supported Gmail approval choices');
-    const always = offered.has('ALLOW_TOOL_ALWAYS')
-      ? '\n“Always allow this tool” covers future use of this same Google tool by JARVIS (read-only).'
-      : '';
     const profile = googleProfiles.find(p => Object.hasOwn(p.operations, name));
     if (!profile) throw new Error('Unknown Google approval operation');
-    const intro = introductions.get(name) ?? `Google wants JARVIS to use a ${profile.label} tool.`;
+    const write = profile.operations[name].write === true;
+    const always = offered.has('ALLOW_TOOL_ALWAYS') ? `\n“Always allow this tool” covers future use of this same Google tool by JARVIS (${write ? 'can change events' : 'read-only'}).` : '';
+    const intro = local ? 'Confirm this change in JARVIS before it is sent to Google.' : introductions.get(name) ?? `Google requests approval: ${profile.operations[name].label}.`;
     const expiry = ttlMs === maxTtl ? ' This card expires after 3 minutes or when the request ends, whichever comes first.' : '';
-    const text = `${intro}\nRead-only request.${expiry}${always}\n\nOperation: ${name}\nTarget: ${target}`;
+    const text = `${intro}\n${write ? 'Calendar change; guests may be notified.' : 'Read-only request.'}${expiry}${always}\n\nOperation: ${name}\nTarget: ${target}`;
     if (text.length > 4096) throw new Error('Gmail approval prompt is too long');
 
     const inTurn = AsyncLocalStorage.snapshot();
