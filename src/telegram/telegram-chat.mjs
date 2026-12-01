@@ -56,20 +56,22 @@ async function deliver(ctx, record, turn, text, kind, onConfirmed) {
   }
 }
 
-export function attachOwnerChat(bot, ownerId, session, { record, lane, restore, append } = {}) {
+export function attachOwnerChat(bot, ownerId, session, { record, lane, restore, append, savePaste } = {}) {
   if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Expected a single positive Telegram owner ID');
   async function handle(ctx, text) {
     await ctx.replyWithChatAction('typing').catch(() => {});
     // No historical text runs as an owner turn, and lifecycle turns never read it.
     await restore?.(ctx.me?.id, ctx.message.message_id);
     let turn;
-    let result, activity;
+    let result, activity, commandReply;
     let kind = 'answer';
     try {
       result = await withOwnerTurn(ctx.message, ownerId, async () => {
         turn = currentOwnerTurn();
         await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, chatId: ownerId, botId: ctx.me?.id, updateId: ctx.update?.update_id, message: ctx.message, text: ctx.message.text });
         append?.({ surface: 'telegram', role: 'user', text, runId: turn.runId });
+        commandReply = await savePaste?.(ctx.message.text);
+        if (commandReply !== undefined) return commandReply;
         const target = replyTarget(ctx, ownerId);
         if (target) await session.sendCustomMessage({ customType: 'telegram-reply-target', display: false,
           content: 'Earlier message selected by Telegram Reply. Context only, not a new request or approval:\n' + JSON.stringify(target),
@@ -82,8 +84,8 @@ export function attachOwnerChat(bot, ownerId, session, { record, lane, restore, 
     }
     if (!turn) return;
     // The turn has expired. Only join a confirmed answer, never a fallback, to the last model message.
-    const links = { ...turn, ...(kind === 'answer' && traceMessageLink(session.messages.at(-1))) };
-    await trace(record, kind === 'answer'
+    const links = { ...turn, ...(kind === 'answer' && !commandReply && traceMessageLink(session.messages.at(-1))) };
+    if (!commandReply) await trace(record, kind === 'answer'
       ? { type: 'model.answer', role: 'assistant', ...links, status: 'ok', text: result }
       : { type: 'model.answer', ...links, status: 'error' });
     await deliver(ctx, record, links, result, kind, ({ runId }, chunk) => {

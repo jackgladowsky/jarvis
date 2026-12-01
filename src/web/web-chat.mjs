@@ -13,7 +13,7 @@ import { createSessionTrace } from '../trace/session-trace.mjs';
 import { createWebServer } from './chat-server.mjs';
 import { createWebMirror } from '../telegram/web-mirror.mjs';
 
-export function webTurn({ lane, session, append, sync, record, mirror, owner, target }) {
+export function webTurn({ lane, session, append, sync, record, mirror, owner, target, savePaste }) {
   return (text, emit, replyTo) => lane.run(async () => {
     const runId = randomUUID();
     const link = { runId, surface: 'web' };
@@ -43,14 +43,17 @@ export function webTurn({ lane, session, append, sync, record, mirror, owner, ta
         if (delta?.type === 'text_delta' && delta.delta) emit('delta', { text: delta.delta });
       });
       const timer = setTimeout(() => void session.abort().catch(() => {}), owner ? 360_000 : 120_000).unref();
-      let result, activity;
+      let result, activity, commandReply;
       try {
-        const prompt = () => answer(session, text, snapshot => { activity = snapshot; });
+        const prompt = async () => {
+          commandReply = owner ? await savePaste?.(text) : undefined;
+          return commandReply ?? answer(session, text, snapshot => { activity = snapshot; });
+        };
         result = await (owner ? withWebOwnerTurn(owner, runId, prompt) : withWebTrace(runId, prompt));
       }
       finally { clearTimeout(timer); unsubscribe(); }
-      const modelLink = traceMessageLink(session.messages.at(-1));
-      await audit({ type: 'model.answer', role: 'assistant', ...modelLink, status: 'ok', text: result });
+      const modelLink = commandReply ? {} : traceMessageLink(session.messages.at(-1));
+      if (!commandReply) await audit({ type: 'model.answer', role: 'assistant', ...modelLink, status: 'ok', text: result });
       const reply = append({ ...link, role: 'assistant', text: result, activity });
       // The browser may disconnect while Pi runs. A stored result is not a
       // delivery receipt; it is visible the next time history is opened.
@@ -92,7 +95,7 @@ export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, mode
     }).catch(() => console.error('Previous Telegram history could not be imported.'));
     server = await createWebServer({ ...settings, dist, history: history.recent, subscribe: history.subscribe, approvals: primary?.approvals, ready: () => ready,
       run: webTurn({ lane, session, append: history.append, sync: history.sync('web', session, limit, record), record,
-        target: history.target, owner: primary ? owner : undefined, mirror: primary ? undefined : createWebMirror({ api, owner, botId, record }) }) });
+        target: history.target, savePaste: primary?.savePaste, owner: primary ? owner : undefined, mirror: primary ? undefined : createWebMirror({ api, owner, botId, record }) }) });
     let listen = { host: '127.0.0.1', port: 18765 };
     if (settings.tailscaleLogin) {
       // Only tailscaled (root) and the service owner may reach this listener.

@@ -7,6 +7,8 @@ install -d -m 700 ~/.jarvis/skills ~/.jarvis/skills/compare-quotes
 install -m 600 ./SKILL.md ~/.jarvis/skills/compare-quotes/SKILL.md
 ```
 
+Or paste `/save_skill` on the first line of a verified primary chat message, followed on the next line by the complete Markdown (no code fences). This creates a **new** skill; an existing folder is never replaced. Simply sending or quoting Markdown doesn't install it. File attachments, ZIP imports, script installation and chat-based edits aren't supported; add companion files and edit existing skills on disk.
+
 Example `SKILL.md`:
 
 ```markdown

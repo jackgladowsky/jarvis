@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants as fs } from 'node:fs';
-import { open, readdir } from 'node:fs/promises';
+import { link, mkdir, open, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseFrontmatter } from '@earendil-works/pi-coding-agent';
 
@@ -16,6 +16,38 @@ async function directory(path, privateRoot = false) {
     if (s.uid !== process.getuid() || s.mode & (privateRoot ? 0o077 : 0o022)) throw new Error('Unsafe skills directory');
     return h;
   } catch (e) { await h.close(); throw e; }
+}
+
+function definition(markdown, name) {
+  const { frontmatter, body } = parseFrontmatter(markdown);
+  if (!validName(frontmatter.name) || (name && frontmatter.name !== name) || typeof frontmatter.description !== 'string' ||
+      !frontmatter.description.trim() || frontmatter.description.length > 1024 || !body.trim()) throw new Error('Invalid skill frontmatter or body');
+  return { frontmatter, body };
+}
+
+// Reserve a new folder and publish only complete Markdown. If interrupted, a
+// hidden staging file is not a skill; leave it for inspection, never clobber.
+export async function installMarkdown(dir, markdown) {
+  if (!markdown || Buffer.byteLength(markdown) > maxBytes) throw new Error('Invalid skill size');
+  const { frontmatter: { name } } = definition(markdown);
+  const rootPath = join(dir, 'skills');
+  await mkdir(rootPath, { recursive: true, mode: 0o700 });
+  const root = await directory(rootPath, true);
+  try {
+    const path = join(fdPath(root), name);
+    await mkdir(path, { mode: 0o700 }); // EEXIST intentionally refuses replacement.
+    const folder = await directory(path);
+    try {
+      const pending = join(fdPath(folder), '.installing');
+      const file = await open(pending, fs.O_WRONLY | fs.O_NOFOLLOW | fs.O_CREAT | fs.O_EXCL, 0o600);
+      try { await file.writeFile(markdown); await file.sync(); } finally { await file.close(); }
+      await link(pending, join(fdPath(folder), 'SKILL.md')); // exclusive publication
+      await unlink(pending);
+      await folder.sync();
+      await root.sync();
+    } finally { await folder.close(); }
+  } finally { await root.close(); }
+  return name;
 }
 
 // Anchor child opens to live directory handles, not previously validated paths.
@@ -40,9 +72,7 @@ async function readSkill(root, name, list) {
       bytes = buffer.subarray(0, used);
     } finally { await h.close(); }
     const markdown = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-    const { frontmatter, body } = parseFrontmatter(markdown);
-    if (frontmatter.name !== name || typeof frontmatter.description !== 'string' || !frontmatter.description.trim() ||
-        frontmatter.description.length > 1024 || !body.trim()) throw new Error('Invalid skill frontmatter or body');
+    const { frontmatter, body } = definition(markdown, name);
     const revision = createHash('sha256').update(bytes).digest('hex');
     if (!list) return { name, description: frontmatter.description.trim(), body, revision,
       manual: frontmatter['disable-model-invocation'] === true };
