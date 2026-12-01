@@ -25,7 +25,7 @@ async function main() {
     return 1;
   }
   process.umask(0o077);
-  const dir = join(homedir(), '.jarvis-v1');
+  const dir = join(homedir(), '.jarvis');
   const agentDir = join(dir, 'pi');
   const cwd = join(dir, 'workspace');
   await mkdir(agentDir, { recursive: true, mode: 0o700 });

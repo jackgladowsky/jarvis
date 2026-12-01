@@ -11,7 +11,7 @@ const exec = promisify(execFile), script = fileURLToPath(new URL('../src/check-m
 test('operator check does not use global Pi config or print bad private config', async t => {
   const home = await mkdtemp(join(tmpdir(), 'jarvis-check-mcp-'));
   t.after(() => rm(home, { recursive:true, force:true }));
-  const dir = join(home, '.jarvis-v1'); await mkdir(dir,{mode:0o700});
+  const dir = join(home, '.jarvis'); await mkdir(dir,{mode:0o700});
   await mkdir(join(home,'.pi','agent'),{recursive:true});
   await writeFile(join(home,'.pi','agent','mcp.json'),'this global file must not be parsed');
   const run = () => exec(process.execPath,[script],{env:{HOME:home}});

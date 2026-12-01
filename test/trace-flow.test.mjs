@@ -17,7 +17,7 @@ test('reconstruct an owner DM, two inference attempts, a long tool result and a 
   const dir = await mkdtemp(join(tmpdir(), 'jarvis-trace-flow-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const sm = SessionManager.inMemory(dir), sessionId = sm.getSessionId(), chatId = 41;
-  const store = join(dir, '.jarvis-v1', 'traces', 'sessions');
+  const store = join(dir, '.jarvis', 'traces', 'sessions');
   const trace = createSessionTrace({ dir: store, sessionId, chatId });
   const rt = await ModelRuntime.create({ authPath: join(dir,'auth.json'), modelsPath: null,
     modelsStorePath: join(dir,'catalog.json'), refreshOnCreate: false, allowModelNetwork: false });

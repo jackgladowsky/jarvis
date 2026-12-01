@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readTraceEvent } from './session-trace.mjs';
 
-const root = join(homedir(), '.jarvis-v1', 'traces', 'sessions');
+const root = join(homedir(), '.jarvis', 'traces', 'sessions');
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 async function* rows(dir) {
   const stream = createReadStream(join(dir, 'events.jsonl'));

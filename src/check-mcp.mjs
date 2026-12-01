@@ -6,7 +6,7 @@ import { createConfiguredMcpTools } from './configured-mcp.mjs';
 import { createConfiguredGmailTools, selectGmailEntry } from './configured-gmail.mjs';
 
 try {
-  const servers = await loadMcpConfig(join(homedir(), '.jarvis-v1', 'mcp.json'));
+  const servers = await loadMcpConfig(join(homedir(), '.jarvis', 'mcp.json'));
   const standard = servers.filter(s => s.enabled && s.adapter === 'standard');
   const unavailable = new Set();
   const tools = await createConfiguredMcpTools({ servers: standard, env: process.env,

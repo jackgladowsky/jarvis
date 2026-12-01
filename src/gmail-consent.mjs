@@ -55,7 +55,7 @@ export async function startConsent({ oauth, save, port = 18764, ttl = 10 * 60_00
 async function main() {
   if (!process.stdout.isTTY) throw new Error('Interactive terminal required');
   process.umask(0o077);
-  const dir = join(homedir(), '.jarvis-v1', 'gmail');
+  const dir = join(homedir(), '.jarvis', 'gmail');
   const clientPath = join(dir, 'client.json'), dest = join(dir, 'grant.json');
   for (const [path, directory] of [[dir, true], [clientPath, false]]) {
     const s = await lstat(path);
