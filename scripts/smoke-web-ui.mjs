@@ -1,0 +1,93 @@
+// Optional visual/interaction check. Build the frontend first. No production
+// credentials, browser profile, model, Telegram poller or chat data are used.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const profile = await mkdtemp(join(tmpdir(), 'jarvis-ui-check-'));
+const dist = resolve(process.argv[2] || 'dist/web');
+const date = new Date().toISOString();
+let messages = [], authenticated = false, subscribers = new Set();
+const row = (text, role, surface = 'web') => ({ id: messages.length + 1, text, role, time: date, surface });
+// No auth material is needed for this fixture. It deliberately starts at the
+// passcode view before switching to a synthetic conversation.
+const app = createServer(async (req, res) => {
+  const send = body => res.end(JSON.stringify(body));
+  if (req.url === '/jarvis/api/login') { authenticated = true; return send({ ok: true }); }
+  if (!authenticated && req.url.startsWith('/jarvis/api/')) { res.statusCode = 401; return send({}); }
+  if (req.url === '/jarvis/api/history') return send({ messages });
+  if (req.url === '/jarvis/api/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write(`event: snapshot\ndata: ${JSON.stringify(messages)}\n\n`);
+    subscribers.add(res); res.once('close', () => subscribers.delete(res)); return;
+  }
+  if (req.url === '/jarvis/api/chat') {
+    let body = ''; for await (const chunk of req) body += chunk;
+    const message = row(JSON.parse(body).text, 'user'); messages.push(message);
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+    res.write(JSON.stringify({ type: 'accepted', message }) + '\n');
+    res.write(JSON.stringify({ type: 'delta', text: 'Streaming fixture' }) + '\n'); await delay(550);
+    const answer = row('A **formatted reply** with [a source](https://example.com).', 'assistant'); messages.push(answer);
+    return res.end(JSON.stringify({ type: 'done', message: answer }) + '\n');
+  }
+  if (req.url === '/jarvis/api/logout') { authenticated = false; return send({}); }
+  const asset = /^\/jarvis\/assets\/([\w-]+\.(js|css|svg))$/.exec(req.url);
+  if (req.url !== '/jarvis/' && !asset) { res.writeHead(404).end(); return; }
+  const type = asset ? { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }[asset[2]] : 'text/html';
+  try { const data = await readFile(join(dist, asset ? `assets/${asset[1]}` : 'index.html'));
+    res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'" }).end(data);
+  } catch { res.writeHead(500).end(); }
+});
+app.listen(0, '127.0.0.1'); await once(app, 'listening');
+const url = `http://127.0.0.1:${app.address().port}/jarvis/`;
+const chrome = spawn(process.env.CHROME_BIN || 'google-chrome', ['--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--remote-debugging-port=0', `--user-data-dir=${profile}`, url], { stdio: 'ignore' });
+let socket;
+async function wait(fn) {
+  for (let i = 0; i < 150; i++) { const value = await fn(); if (value) return value; await delay(40); }
+  throw Error('Timed out waiting for ' + fn.toString().slice(0, 160));
+}
+try {
+  const port = await wait(() => readFile(join(profile, 'DevToolsActivePort'), 'utf8').then(s => s.split('\n')[0]).catch(() => false));
+  const page = await wait(async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.url === url && t.type === 'page'));
+  socket = new WebSocket(page.webSocketDebuggerUrl); await once(socket, 'open');
+  let seq = 0; const pending = new Map(), exceptions = [];
+  socket.addEventListener('message', ({ data }) => { const m = JSON.parse(data); if (m.id) { pending.get(m.id)(m); pending.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') exceptions.push(m.params.exceptionDetails.text); });
+  const cdp = (method, params = {}) => new Promise((ok, no) => { const id = ++seq; pending.set(id, r => r.error ? no(r.error) : ok(r.result)); socket.send(JSON.stringify({ id, method, params })); });
+  const ev = async expression => { const r = await cdp('Runtime.evaluate', { expression, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
+  const shown = text => wait(() => ev(`document.body?.innerText.includes(${JSON.stringify(text)})`));
+  const screenshot = async name => {
+    if (!process.env.UI_SCREENSHOT_DIR) return;
+    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(process.env.UI_SCREENSHOT_DIR, `${name}.png`), Buffer.from(data, 'base64'));
+  };
+  const size = (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+  await cdp('Runtime.enable'); await size(1280, 800); await shown('Workspace access');
+  await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
+  await ev("document.querySelector('form button').click()"); await shown('Start a conversation.');
+  await ev("document.querySelector('.empty button').click()"); assert.equal(await ev('document.activeElement.tagName'), 'TEXTAREA');
+  await cdp('Input.insertText', { text: 'First message' }); await ev("document.querySelector('.send').click()");
+  await shown('Streaming fixture'); await wait(() => ev("document.querySelector('.assistant strong')?.textContent === 'formatted reply'"));
+  await wait(() => subscribers.size); await delay(240); await screenshot('desktop-chat');
+  for (let i = 0; i < 24; i++) {
+    const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); messages.push(m);
+    for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(m)}\n\n`);
+  }
+  await shown('Note 23.'); await size(390, 844, true); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
+  await ev("document.querySelector('.find-button').click()"); await shown('Find a message');
+  await cdp('Input.insertText', { text: 'Note 3.' }); await wait(() => ev("document.querySelectorAll('.results button').length === 1"));
+  await ev("document.querySelector('.results button').click()"); await wait(() => ev("document.activeElement?.textContent.includes('Note 3.') && !document.querySelector('dialog')"));
+  await shown('Latest messages'); await screenshot('mobile-chat'); await ev("document.querySelector('.latest').click()");
+  assert.equal(await ev('document.activeElement.tagName'), 'TEXTAREA');
+  assert.equal(await ev("getComputedStyle(document.querySelector('.message')).animationName"), 'none');
+  await ev("document.querySelector('[aria-label=\"Sign out\"]').click()"); await shown('Workspace access');
+  assert.deepEqual(exceptions, []); console.log('Desktop and mobile UI smoke passed.');
+} finally {
+  socket?.close(); const done = chrome.exitCode === null && chrome.signalCode === null ? once(chrome, 'exit') : Promise.resolve();
+  chrome.kill('SIGTERM'); app.close(); app.closeAllConnections(); await done;
+  await rm(profile, { recursive: true, force: true, maxRetries: 3 });
+}
