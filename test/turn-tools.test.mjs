@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { currentOwnerTurn, withOwnerTurn } from '../src/owner-turn.mjs';
-import { attachOwnerChat } from '../src/telegram-chat.mjs';
+import { attachOwnerChat } from '../src/telegram/telegram-chat.mjs';
 import { guardTool } from '../src/turn-tools.mjs';
 
 const ownerId = 41;

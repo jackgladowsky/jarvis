@@ -3,9 +3,9 @@ import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { OAuth2Client } from 'google-auth-library';
-import { scope } from './gmail-consent.mjs';
-import { currentOwnerTurn } from './owner-turn.mjs';
-import { guardTool } from './turn-tools.mjs';
+import { scope } from '../gmail-consent.mjs';
+import { currentOwnerTurn } from '../owner-turn.mjs';
+import { guardTool } from '../turn-tools.mjs';
 import { gmailEndpoint as endpoint, gmailOperations } from './gmail-operations.mjs';
 import { localMcpToolName } from './mcp-tool-names.mjs';
 

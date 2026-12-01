@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderTelegram } from '../src/telegram-format.mjs';
+import { renderTelegram } from '../src/telegram/telegram-format.mjs';
 
 function render(markdown) {
   const messages = renderTelegram(markdown);

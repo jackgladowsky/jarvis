@@ -1,9 +1,9 @@
 // Operator check: no model calls, no tools/call and no mailbox access. Do not print config/credentials.
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { loadMcpConfig } from './mcp-config.mjs';
-import { createConfiguredMcpTools } from './configured-mcp.mjs';
-import { createConfiguredGmailTools, selectGmailEntry } from './configured-gmail.mjs';
+import { loadMcpConfig } from './mcp/mcp-config.mjs';
+import { createConfiguredMcpTools } from './mcp/configured-mcp.mjs';
+import { createConfiguredGmailTools, selectGmailEntry } from './mcp/configured-gmail.mjs';
 
 try {
   const servers = await loadMcpConfig(join(homedir(), '.jarvis', 'mcp.json'));

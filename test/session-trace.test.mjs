@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createSessionTrace, readTraceEvent } from '../src/session-trace.mjs';
+import { createSessionTrace, readTraceEvent } from '../src/trace/session-trace.mjs';
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'session-trace-'));

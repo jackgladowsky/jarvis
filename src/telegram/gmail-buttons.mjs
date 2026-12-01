@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { currentOwnerTurn } from './owner-turn.mjs';
+import { currentOwnerTurn } from '../owner-turn.mjs';
 
 const prefix = 'gmail:';
 const labels = new Map([

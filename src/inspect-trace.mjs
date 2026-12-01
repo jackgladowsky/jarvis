@@ -4,7 +4,7 @@ import { readdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { readTraceEvent } from './session-trace.mjs';
+import { readTraceEvent } from './trace/session-trace.mjs';
 
 const root = join(homedir(), '.jarvis', 'traces', 'sessions');
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

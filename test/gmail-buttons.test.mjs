@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGmailButtons } from '../src/gmail-buttons.mjs';
+import { createGmailButtons } from '../src/telegram/gmail-buttons.mjs';
 import { currentOwnerTurn, withOwnerTurn } from '../src/owner-turn.mjs';
 
 const ownerId = 41;

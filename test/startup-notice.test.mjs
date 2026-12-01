@@ -7,8 +7,8 @@ import { Bot } from 'grammy';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { openRunSession } from '../src/pi-session.mjs';
 import { currentOwnerTurn } from '../src/owner-turn.mjs';
-import { instrumentModelRuntime, subscribeSessionTrace } from '../src/model-trace.mjs';
-import { attachStartupNotice } from '../src/startup-notice.mjs';
+import { instrumentModelRuntime, subscribeSessionTrace } from '../src/trace/model-trace.mjs';
+import { attachStartupNotice } from '../src/telegram/startup-notice.mjs';
 
 const owner = 41, line = 'Fixture-generated line, not a preset.';
 const botInfo = { id: 55, is_bot: true, first_name: 'FixtureBot', username: 'fixture_bot' };

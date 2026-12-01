@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Bot } from 'grammy';
-import { createApprovalLane } from '../src/approval-lane.mjs';
-import { createGmailButtons } from '../src/gmail-buttons.mjs';
-import { attachOwnerChat } from '../src/telegram-chat.mjs';
+import { createApprovalLane } from '../src/telegram/approval-lane.mjs';
+import { createGmailButtons } from '../src/telegram/gmail-buttons.mjs';
+import { attachOwnerChat } from '../src/telegram/telegram-chat.mjs';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createConfiguredGmailTools, selectGmailEntry } from '../src/configured-gmail.mjs';
-import { loadMcpConfig } from '../src/mcp-config.mjs';
+import { createConfiguredGmailTools, selectGmailEntry } from '../src/mcp/configured-gmail.mjs';
+import { loadMcpConfig } from '../src/mcp/mcp-config.mjs';
 
 // Exercise the same single, sequential stream of updates bot.start uses:
 // no second poller, fake chat transport, no Google account, no mailbox data.

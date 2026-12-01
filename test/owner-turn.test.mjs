@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { currentOwnerTurn, withOwnerTurn } from '../src/owner-turn.mjs';
-import { attachOwnerChat } from '../src/telegram-chat.mjs';
+import { attachOwnerChat } from '../src/telegram/telegram-chat.mjs';
 
 const ownerId = 41;
 const dm = {

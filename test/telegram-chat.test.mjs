@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Bot } from 'grammy';
-import { attachOwnerChat, answer } from '../src/telegram-chat.mjs';
-import { renderTelegram } from '../src/telegram-format.mjs';
+import { attachOwnerChat, answer } from '../src/telegram/telegram-chat.mjs';
+import { renderTelegram } from '../src/telegram/telegram-format.mjs';
 
 const dm = { message_id: 1, date: 0, chat: { type: 'private', id: 41 }, from: { id: 41, is_bot: false }, text: 'hello' };
 function harness(session) {

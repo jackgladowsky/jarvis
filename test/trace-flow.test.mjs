@@ -7,10 +7,10 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
-import { createSessionTrace, readTraceEvent } from '../src/session-trace.mjs';
-import { instrumentModelRuntime, subscribeSessionTrace } from '../src/model-trace.mjs';
+import { createSessionTrace, readTraceEvent } from '../src/trace/session-trace.mjs';
+import { instrumentModelRuntime, subscribeSessionTrace } from '../src/trace/model-trace.mjs';
 import { openRunSession } from '../src/pi-session.mjs';
-import { attachOwnerChat } from '../src/telegram-chat.mjs';
+import { attachOwnerChat } from '../src/telegram/telegram-chat.mjs';
 import { guardTool } from '../src/turn-tools.mjs';
 
 test('reconstruct an owner DM, two inference attempts, a long tool result and a delivery from disk', async t => {

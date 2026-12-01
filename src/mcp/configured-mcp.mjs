@@ -1,6 +1,6 @@
 import { McpClient, StreamableHttpTransport, normalizeMcpInputSchema } from '@earendil-works/pi-mcp';
-import { currentOwnerTurn } from './owner-turn.mjs';
-import { guardTool } from './turn-tools.mjs';
+import { currentOwnerTurn } from '../owner-turn.mjs';
+import { guardTool } from '../turn-tools.mjs';
 import { localMcpToolName } from './mcp-tool-names.mjs';
 
 const exaTool = 'web_search_exa';

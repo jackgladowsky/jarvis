@@ -4,7 +4,7 @@ import { chmod, link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { loadMcpConfig } from '../src/mcp-config.mjs';
+import { loadMcpConfig } from '../src/mcp/mcp-config.mjs';
 
 const exa = 'https://mcp.exa.ai/mcp?tools=web_search_exa';
 const gmail = 'https://gmailmcp.googleapis.com/mcp/v1';

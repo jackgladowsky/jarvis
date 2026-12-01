@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createApprovalLane } from '../src/approval-lane.mjs';
-import { attachOwnerChat } from '../src/telegram-chat.mjs';
+import { createApprovalLane } from '../src/telegram/approval-lane.mjs';
+import { attachOwnerChat } from '../src/telegram/telegram-chat.mjs';
 import { currentOwnerTurn } from '../src/owner-turn.mjs';
 
 const dm = {message_id:1, chat:{id:41,type:'private'}, from:{id:41,is_bot:false},text:'read that email'};

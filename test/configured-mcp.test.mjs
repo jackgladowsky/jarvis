@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createConfiguredMcpTools } from '../src/configured-mcp.mjs';
+import { createConfiguredMcpTools } from '../src/mcp/configured-mcp.mjs';
 import { currentOwnerTurn, withOwnerTurn } from '../src/owner-turn.mjs';
 
 const dm = { chat: { type: 'private', id: 11 }, from: { id: 11, is_bot: false }, message_id: 12, text: 'private owner text' };

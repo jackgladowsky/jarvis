@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { appendShellTrace } from '../src/shell-trace.mjs';
+import { appendShellTrace } from '../src/trace/shell-trace.mjs';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'jarvis-shell-trace-'));

@@ -1,7 +1,7 @@
-import { currentOwnerTurn, ownerText, withOwnerTurn } from './owner-turn.mjs';
+import { currentOwnerTurn, ownerText, withOwnerTurn } from '../owner-turn.mjs';
 
 import { renderTelegram } from './telegram-format.mjs';
-import { traceMessageLink } from './model-trace.mjs';
+import { traceMessageLink } from '../trace/model-trace.mjs';
 
 export { ownerText };
 

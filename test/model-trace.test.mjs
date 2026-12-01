@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import { currentModelAttempt, instrumentModelRuntime, subscribeSessionTrace } from '../src/model-trace.mjs';
+import { currentModelAttempt, instrumentModelRuntime, subscribeSessionTrace } from '../src/trace/model-trace.mjs';
 import { withOwnerTurn } from '../src/owner-turn.mjs';
 import { openRunSession } from '../src/pi-session.mjs';
 

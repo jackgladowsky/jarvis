@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createConfiguredGmailTools } from '../src/gmail-mcp.mjs';
+import { createConfiguredGmailTools } from '../src/mcp/gmail-mcp.mjs';
 import { withOwnerTurn } from '../src/owner-turn.mjs';
 import { guardTool } from '../src/turn-tools.mjs';
 

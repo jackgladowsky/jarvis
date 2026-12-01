@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import test from 'node:test';
-import { createSessionTrace } from '../src/session-trace.mjs';
+import { createSessionTrace } from '../src/trace/session-trace.mjs';
 import { reportTraces } from '../src/trace-report.mjs';
 
 const sessionId = '00000000-0000-0000-0000-000000000001';

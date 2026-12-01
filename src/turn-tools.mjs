@@ -3,7 +3,7 @@ import { lstat, open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { currentOwnerTurn } from './owner-turn.mjs';
-import { currentModelAttempt } from './model-trace.mjs';
+import { currentModelAttempt } from './trace/model-trace.mjs';
 
 // A Gmail result (or a denial) must not turn into a shell command, file read,
 // or public search. Separate those capabilities even within a parallel batch.

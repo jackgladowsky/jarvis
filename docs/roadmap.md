@@ -1,12 +1,18 @@
-# What we ship next: Telegram → native tools → web → mail
+# Development roadmap
 
-**Goal:** Jack can ask one JARVIS a question, have it check the box or an external source, and ask a follow-up in the same Telegram conversation. Ship one usable increment at a time. This is the near-term build order; [the core brief](README.md) covers the longer-term assistant.
+**Next: conversation continuity.** After a restart, a reply to an older Telegram summary should identify the right source without re-running the original tools. Start with confirmed delivery receipts and the existing traces; check Gmail again only for questions about what changed. Then add correctable preferences, commitments, and private follow-ups.
+
+## Original rollout plan
+
+The baseline and checklists below record the original build sequence, not the current service configuration. For the running setup, see [the operator guide](setup.md).
+
+**Goal:** Jack can ask one JARVIS a question, have it check the box or an external source, and ask a follow-up in the same Telegram conversation. Ship one usable increment at a time. This is the near-term build order; [the core brief](design.md) covers the longer-term assistant.
 
 ## Baseline review (`v1/core`)
 
 | What we found | Decision |
 | --- | --- |
-| `src/start-chat.mjs`, `src/telegram-chat.mjs`: the v1 user service is active. Jack has tested private DMs and follow-ups with Pi OAuth. The call to `openRunSession` passes no tools. Pi history is in memory. | Keep this working path; keep a tool-free fallback. A restart loses the current conversation. V0 is inactive; don't start it. |
+| `src/start-chat.mjs`, `src/telegram/telegram-chat.mjs`: the v1 user service is active. Jack has tested private DMs and follow-ups with Pi OAuth. The call to `openRunSession` passes no tools. Pi history is in memory. | Keep this working path; keep a tool-free fallback. A restart loses the current conversation. V0 is inactive; don't start it. |
 | `src/pi-session.mjs`: pinned Pi 1.7.0, explicit resource loader, no inherited project instructions or extensions; current factory only accepts `jarvis_*` custom definitions. | Extend the factory to accept a small, explicit native tool selection. Don't enable every CLI default or auto-load project MCP config. |
 | Working-tree drafts: verified owner-turn context (Telegram message ID + run ID), private trace writer, and tests. 14 offline tests passed at review, including draft tests. Neither a passing suite nor these drafts mean a live tool has run. | Review and land these separately where useful. Use Pi events for tool traces; don't turn a trace snippet limit into a limit on what Pi can read. |
 | An uninstalled custom socket service and an unwired SSH command runner with an 8 KiB prefix cap. | Parked outside the checkout. Don't ship a second execution platform or replace Pi's normal output handling. |

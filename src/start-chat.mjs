@@ -4,16 +4,16 @@ import { join } from 'node:path';
 import { Bot } from 'grammy';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { openRunSession } from './pi-session.mjs';
-import { attachOwnerChat } from './telegram-chat.mjs';
-import { attachStartupNotice } from './startup-notice.mjs';
+import { attachOwnerChat } from './telegram/telegram-chat.mjs';
+import { attachStartupNotice } from './telegram/startup-notice.mjs';
 import { selectNativeTools } from './native-tools.mjs';
-import { loadMcpConfig } from './mcp-config.mjs';
-import { createConfiguredMcpTools } from './configured-mcp.mjs';
-import { createConfiguredGmailTools, selectGmailEntry } from './configured-gmail.mjs';
-import { createGmailButtons } from './gmail-buttons.mjs';
-import { createApprovalLane } from './approval-lane.mjs';
-import { createSessionTrace } from './session-trace.mjs';
-import { instrumentModelRuntime, subscribeSessionTrace } from './model-trace.mjs';
+import { loadMcpConfig } from './mcp/mcp-config.mjs';
+import { createConfiguredMcpTools } from './mcp/configured-mcp.mjs';
+import { createConfiguredGmailTools, selectGmailEntry } from './mcp/configured-gmail.mjs';
+import { createGmailButtons } from './telegram/gmail-buttons.mjs';
+import { createApprovalLane } from './telegram/approval-lane.mjs';
+import { createSessionTrace } from './trace/session-trace.mjs';
+import { instrumentModelRuntime, subscribeSessionTrace } from './trace/model-trace.mjs';
 
 async function main() {
   const token = process.env.TELEGRAM_BOT_TOKEN;

@@ -2,7 +2,7 @@ import {
   createAgentSession, createExtensionRuntime, createToolSearchExtension, SessionManager, SettingsManager,
 } from '@earendil-works/pi-coding-agent';
 import { currentOwnerTurn } from './owner-turn.mjs';
-import { localMcpToolName } from './mcp-tool-names.mjs';
+import { localMcpToolName } from './mcp/mcp-tool-names.mjs';
 
 const searchName = 'tool_search';
 const gmailTool = tool => tool.jarvisCapability === 'gmail';

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { GrammyError } from 'grammy';
-import { traceMessageLink, withStartupTrace } from './model-trace.mjs';
+import { traceMessageLink, withStartupTrace } from '../trace/model-trace.mjs';
 
 const event = 'One-time service event, not an owner request: JARVIS has started a fresh session and connected to Telegram. Open the conversation with Jack. In one short, witty line of your own, let him know you’re back. No tools, invented diagnostics, or claims about previous conversations. Output just the message.';
 const fallback = 'JARVIS restarted successfully, but I couldn’t generate my opening message. Send me a message to start the new conversation.';

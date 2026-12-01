@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
-import { createConfiguredMcpTools } from '../src/configured-mcp.mjs';
+import { createConfiguredMcpTools } from '../src/mcp/configured-mcp.mjs';
 import { withOwnerTurn } from '../src/owner-turn.mjs';
 
 const key = 'fixture-key-only';

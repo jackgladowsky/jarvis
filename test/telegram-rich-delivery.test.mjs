@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attachOwnerChat } from '../src/telegram-chat.mjs';
+import { attachOwnerChat } from '../src/telegram/telegram-chat.mjs';
 
 async function turn(reply, markdown = '🚀 **Ready**') {
   let handler;

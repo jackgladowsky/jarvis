@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { currentOwnerTurn } from './owner-turn.mjs';
+import { currentOwnerTurn } from '../owner-turn.mjs';
 
 // Lifecycle runs need model trace IDs, not owner authority. No tool consults this scope.
 const startupRuns = new AsyncLocalStorage();

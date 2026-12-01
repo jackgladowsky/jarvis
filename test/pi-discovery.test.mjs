@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import { instrumentModelRuntime, subscribeSessionTrace } from '../src/model-trace.mjs';
+import { instrumentModelRuntime, subscribeSessionTrace } from '../src/trace/model-trace.mjs';
 import { currentOwnerTurn, withOwnerTurn } from '../src/owner-turn.mjs';
 import { openRunSession } from '../src/pi-session.mjs';
 import { guardTool } from '../src/turn-tools.mjs';

@@ -1,6 +1,6 @@
 # Working on JARVIS
 
-Product code lives in `src/`, with tests in `test/`. Start with `README.md` for the behavior contract. V0 is history, not a compatibility requirement. This file guides contributors (human or agent); it does not grant runtime privileges.
+Product code lives in `src/`, with tests in `test/`. Start with `README.md` for the repo map and `docs/design.md` for the behavior contract. V0 is history, not a compatibility requirement. This file guides contributors (human or agent); it does not grant runtime privileges.
 
 ## Leave a history someone can bisect
 
