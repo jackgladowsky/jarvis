@@ -22,7 +22,7 @@ After the first successful Telegram poll of each process, the chat agent gets a 
 
 On the first verified owner DM after the greeting, JARVIS adds a dated history block to Pi: the last **40 messages total** by default, newest first for selection, oldest first for reading. Only accepted owner text and confirmed text receipts from the same bot and private chat count (each delivered chunk counts once). It drops whole older messages to stay within an **estimated 8,000 tokens** using Pi’s estimator. No raw tool results, approvals, undelivered drafts, or old requests to execute. Stale or unprovable legacy records are not a reason to guess. It does not request Telegram history or need a second database.
 
-Set `JARVIS_RESTORE_MESSAGES` to `0` to disable restore without disabling the restart greeting, or `1`–`100` to change the count. This limits context, not trace retention. Apply at a coordinated restart. To verify in Telegram, DM a fresh test word, restart when idle, check for the greeting, then ask “What was my test word?” without repeating it. Older reply-linked and semantic lookup are not part of this slice.
+Set `JARVIS_RESTORE_MESSAGES` to `0` to disable restore without disabling the restart greeting, or `1`–`100` to change the count. This limits context, not trace retention. Apply at a coordinated restart. To verify in Telegram, DM a fresh test word, restart when idle, check for the greeting, then ask “What was my test word?” without repeating it. A direct Telegram reply to your own or JARVIS’s text can use the original text attached by Telegram, regardless of this limit. It does not fetch hidden source links. Semantic recall for ordinary DMs is planned.
 
 ### Add a hosted MCP server
 

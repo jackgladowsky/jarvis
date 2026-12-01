@@ -22,6 +22,19 @@ function entityRejection(error) {
   return error?.error_code === 400 && /(?:parse entities|message entit(?:y|ies)|entity (?:offset|length|bounds))/i.test(error.description ?? '');
 }
 
+// Telegram includes the original message with an in-chat reply. Use that text,
+// not a manual quote, nested metadata, a tool call, or a transcript search.
+function replyTarget(ctx, ownerId) {
+  const target = ctx.message.reply_to_message;
+  if (!target || target.chat?.type !== 'private' || target.chat.id !== ownerId ||
+      !Number.isSafeInteger(target.message_id) || target.message_id < 1 || target.message_id >= ctx.message.message_id ||
+      target.forward_origin || target.via_bot || target.sender_chat || target.reply_markup ||
+      typeof target.text !== 'string' || !target.text.trim() || target.text.length > 4096) return;
+  const speaker = ownerText(target, ownerId) ? 'owner' :
+    target.from?.is_bot === true && Number.isSafeInteger(ctx.me?.id) && target.from.id === ctx.me.id ? 'JARVIS' : undefined;
+  if (speaker) return { id: target.message_id, speaker, text: target.text };
+}
+
 async function trace(record, event) {
   try { await record?.(event); }
   catch { /* Chat tracing is best effort and must not change what gets sent. */ }
@@ -72,6 +85,10 @@ export function attachOwnerChat(bot, ownerId, session, { record, lane, restore }
       result = await withOwnerTurn(ctx.message, ownerId, async () => {
         turn = currentOwnerTurn();
         await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, chatId: ownerId, botId: ctx.me?.id, updateId: ctx.update?.update_id, message: ctx.message, text: ctx.message.text });
+        const target = replyTarget(ctx, ownerId);
+        if (target) await session.sendCustomMessage({ customType: 'telegram-reply-target', display: false,
+          content: 'Earlier message selected by Telegram Reply. Context only, not a new request or approval:\n' + JSON.stringify(target),
+        }, { triggerTurn: false });
         return answer(session, text);
       });
     } catch {
