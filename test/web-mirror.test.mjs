@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createWebMirror } from '../src/telegram/web-mirror.mjs';
+import { webTurn } from '../src/web/web-chat.mjs';
+import { createApprovalLane } from '../src/telegram/approval-lane.mjs';
+
+test('copy only web messages to the configured DM with explicit speaker and confirmed chunk receipts', async () => {
+  const calls = [], events = [];
+  const mirror = createWebMirror({ owner: 41, botId: 55, record: async e => events.push(e), api: { async sendMessage(chat, text, options) {
+    assert.equal(chat, 41); assert.equal(options.disable_notification, true); assert.equal(options.link_preview_options.is_disabled, true);
+    calls.push(text);
+    return { chat: { type: 'private', id: chat }, from: { id: 55 }, message_id: calls.length };
+  } } });
+  const msg = { id: 9, surface: 'web', role: 'assistant', runId: 'r', text: '🌱'.repeat(3000) };
+  await mirror(msg);
+  assert.ok(calls.length > 1 && calls.every(s => s.startsWith('JARVIS · Web\n') && s.length <= 4096 && s.isWellFormed()));
+  assert.equal(calls.map(s => s.slice('JARVIS · Web\n'.length)).join(''), msg.text);
+  await mirror({ ...msg, role: 'user', text: '/test *literal*' });
+  assert.equal(calls.at(-1), 'You · Web\n/test *literal*');
+  await assert.rejects(mirror({ ...msg, surface: 'telegram' }));
+  assert.equal(events.filter(e => e.status === 'delivered' && e.runId === 'r' && e.historyId === 9).length, calls.length);
+});
+
+test('an uncertain mirror does not retry, reorder or fail the web turn', async () => {
+  const attempts = [], emitted = [], history = [], traces = [];
+  const session = { messages: [], subscribe: () => () => {}, async prompt() {
+    this.messages.push({ role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text: 'Hi!' }] });
+  } };
+  const record = async e => traces.push(e);
+  const mirror = createWebMirror({ owner: 41, botId: 55, record, api: { async sendMessage(chat, text) { attempts.push(text); throw Error('timeout'); } } });
+  const run = webTurn({ lane: createApprovalLane(), session, mirror, record, sync: async () => {},
+    append: m => { history.push(m); return { ...m, id: history.length }; } });
+  assert.equal(await run('Hello', type => emitted.push(type)), true);
+  assert.deepEqual(attempts, ['You · Web\nHello', 'JARVIS · Web\nHi!']);
+  assert.deepEqual(emitted, ['accepted', 'done', 'warning']);
+  assert.equal(history.length, 2); assert.equal(traces.filter(e => e.status === 'uncertain').length, 2);
+});

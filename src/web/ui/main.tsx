@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm';
 import './style.css';
 
 type Message = { id: number; role: 'user' | 'assistant'; surface: 'web' | 'telegram'; text: string; time: string };
-type StreamEvent = { type: 'accepted' | 'done'; message: Message } | { type: 'delta'; text: string } | { type: 'error'; error: string };
+type StreamEvent = { type: 'accepted' | 'done'; message: Message } | { type: 'delta'; text: string } | { type: 'error' | 'warning'; error: string };
 type Glyph = 'send' | 'lock' | 'logout' | 'plan' | 'draft' | 'think';
 const paths: Record<Glyph, string> = {
   send: 'M12 19V5m-6 6 6-6 6 6', lock: 'M6 11h12v9H6zm2 0V8a4 4 0 1 1 8 0v3',
@@ -111,6 +111,7 @@ function App() {
             if (item.type === 'accepted') { setPending(null); remember(item.message); accepted = true; }
             else if (item.type === 'delta') setReply(old => old + item.text);
             else if (item.type === 'done') { remember(item.message); setReply(''); completed = true; }
+            else if (item.type === 'warning') setError(item.error);
             else if (item.type === 'error') throw new Error(item.error);
           }
         }

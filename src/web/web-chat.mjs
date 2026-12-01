@@ -9,17 +9,23 @@ import { openRunSession } from '../pi-session.mjs';
 import { traceMessageLink, subscribeSessionTrace, withWebTrace } from '../trace/model-trace.mjs';
 import { createSessionTrace } from '../trace/session-trace.mjs';
 import { createWebServer } from './chat-server.mjs';
+import { createWebMirror } from '../telegram/web-mirror.mjs';
 
-export function webTurn({ lane, session, append, sync, record }) {
+export function webTurn({ lane, session, append, sync, record, mirror }) {
   return (text, emit) => lane.run(async () => {
     const runId = randomUUID();
     const link = { runId, surface: 'web' };
     const audit = e => record({ ...link, ...e }).catch(() => {});
+    // Send alongside inference; preserve transcript order and settle before the
+    // next turn. A transport failure must not discard a completed web reply.
+    let deliveries = Promise.resolve(), unconfirmed = false;
+    const copy = message => { deliveries = deliveries.then(() => mirror?.(message)).catch(() => { unconfirmed = true; }); };
     try {
       await sync();
       const message = append({ ...link, role: 'user', text });
       await audit({ type: 'web.inbound', role: 'user', text });
       emit('accepted', { message });
+      copy(message);
       const unsubscribe = session.subscribe(event => {
         const delta = event.type === 'message_update' && event.assistantMessageEvent;
         if (delta?.type === 'text_delta' && delta.delta) emit('delta', { text: delta.delta });
@@ -35,15 +41,18 @@ export function webTurn({ lane, session, append, sync, record }) {
       // delivery receipt; it is visible the next time history is opened.
       await audit({ type: 'web.reply.stored', role: 'assistant', ...modelLink, historyId: reply.id });
       emit('done', { message: reply });
+      copy(reply);
     } catch {
       await audit({ type: 'web.turn.error', status: 'error' });
       emit('error', { error: 'JARVIS couldn’t complete that reply. Try again.' });
     }
+    await deliveries;
+    if (unconfirmed) emit('warning', { error: 'Saved on the web. Telegram delivery wasn’t confirmed; don’t resend just to sync.' });
     return true;
   }, () => false);
 }
 
-export async function startWebChat({ dir, owner, botId, cwd, agentDir, modelRuntime, model, thinkingLevel, traceDir, lane, limit, settings }) {
+export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, modelRuntime, model, thinkingLevel, traceDir, lane, limit, settings }) {
   const storage = join(dir, 'conversation');
   await mkdir(storage, { recursive: true, mode: 0o700 });
   const history = openSharedChat(join(storage, `${owner}-${botId}.sqlite`));
@@ -66,7 +75,8 @@ export async function startWebChat({ dir, owner, botId, cwd, agentDir, modelRunt
       return messages;
     }).catch(() => console.error('Previous Telegram history could not be imported.'));
     server = await createWebServer({ ...settings, dist, history: history.recent, ready: () => ready,
-      run: webTurn({ lane, session, append: history.append, sync: history.sync('web', session, limit, record), record }) });
+      run: webTurn({ lane, session, append: history.append, sync: history.sync('web', session, limit, record), record,
+        mirror: createWebMirror({ api, owner, botId, record }) }) });
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(18765, '127.0.0.1', () => { server.off('error', reject); resolve(); });

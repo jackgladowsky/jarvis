@@ -82,7 +82,7 @@ async function main() {
     if (settings) {
       await bot.init();
       const { startWebChat } = await import('./web/web-chat.mjs');
-      web = await startWebChat({ dir, owner, botId: bot.botInfo.id, cwd, agentDir, modelRuntime, model,
+      web = await startWebChat({ dir, owner, botId: bot.botInfo.id, api: bot.api, cwd, agentDir, modelRuntime, model,
         thinkingLevel: process.env.JARVIS_THINKING_LEVEL, traceDir, lane, limit, settings });
       console.log('Private web chat listening on loopback port 18765.');
     }
