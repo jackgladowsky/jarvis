@@ -30,8 +30,9 @@ const app = createServer(async (req, res) => {
     const message = row(JSON.parse(body).text, 'user'); messages.push(message);
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
     res.write(JSON.stringify({ type: 'accepted', message }) + '\n');
-    res.write(JSON.stringify({ type: 'delta', text: 'Streaming fixture' }) + '\n'); await delay(550);
-    const answer = row('A **formatted reply** with [a source](https://example.com).', 'assistant'); messages.push(answer);
+    const partial = 'A **formatted reply** with [a source](https://example.com).\n\n```js\nconst tag = "<b>";';
+    res.write(JSON.stringify({ type: 'delta', text: partial }) + '\n'); await delay(950);
+    const answer = row(partial + '\n```\n\n| Key | Value |\n| --- | --- |\n| Mode | `test` |\n\n- [x] Done\n\n![remote](https://example.com/pixel.png)', 'assistant'); messages.push(answer);
     return res.end(JSON.stringify({ type: 'done', message: answer }) + '\n');
   }
   if (req.url === '/jarvis/api/logout') { authenticated = false; return send({}); }
@@ -70,7 +71,15 @@ try {
   await ev("document.querySelector('form button').click()"); await shown('Start a conversation.');
   await ev("document.querySelector('.empty button').click()"); assert.equal(await ev('document.activeElement.tagName'), 'TEXTAREA');
   await cdp('Input.insertText', { text: 'First message' }); await ev("document.querySelector('.send').click()");
-  await shown('Streaming fixture'); await wait(() => ev("document.querySelector('.assistant strong')?.textContent === 'formatted reply'"));
+  await wait(() => ev("document.querySelector('.streaming .code-block pre code')?.textContent === 'const tag = \"<b>\";' && document.querySelector('.streaming strong')?.textContent === 'formatted reply'"));
+  await wait(() => ev("document.querySelector('.assistant table td code')?.textContent === 'test'"));
+  await wait(() => ev("document.querySelector('.code-block .token.keyword')?.textContent === 'const'"));
+  assert.equal(await ev("document.querySelector('.task-list-item input')?.checked"), true);
+  assert.equal(await ev("document.querySelector('.assistant img')"), null);
+  await cdp('Browser.grantPermissions', { origin: new URL(url).origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+  await ev("document.querySelector('button[aria-label=\"Copy code\"]').click()"); await shown('Copied');
+  const clipboard = await cdp('Runtime.evaluate', { expression: 'navigator.clipboard.readText()', awaitPromise: true, returnByValue: true });
+  assert.equal(clipboard.result.value, 'const tag = "<b>";');
   await wait(() => subscribers.size); await delay(240); await screenshot('desktop-chat');
   for (let i = 0; i < 24; i++) {
     const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); messages.push(m);

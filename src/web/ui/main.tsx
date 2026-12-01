@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Entries, FindMessage, Fold, Icon, Mark } from './conversation';
+import { Entries, FindMessage, Fold, Icon, Mark, RichText } from './conversation';
 import type { Message } from './conversation';
 import './style.css';
 
@@ -22,6 +22,7 @@ function App() {
   const [passcode, setPasscode] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [reply, setReply] = useState('');
+  const visibleReply = useDeferredValue(reply);
   const [answered, setAnswered] = useState(false);
   const [error, setError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
@@ -66,7 +67,7 @@ function App() {
     };
     return () => { active = false; events.close(); setLive(false); };
   }, [view, busy]);
-  useLayoutEffect(() => { if (pin.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [messages, pending, reply, view]);
+  useLayoutEffect(() => { if (pin.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [messages, pending, visibleReply, view]);
   useEffect(() => {
     if (view !== 'chat') return;
     const key = (e: KeyboardEvent) => {
@@ -147,7 +148,7 @@ function App() {
         {empty ? <section className="empty"><div className="empty-rule" /><h2>Start a conversation.</h2><p>Your messages from here and Telegram appear together.</p><button type="button" onClick={() => composer.current?.focus()}>Write the first message <Icon name="down" /></button></section>
         : <div className="thread" role="log" aria-label="Conversation messages" aria-live="off"><Entries messages={messages} />
           {pending !== null && <article className="message user"><div className="byline"><b>You</b></div><div className="message-text">{pending}</div></article>}
-          {busy && !answered && <article className="message assistant"><div className="byline"><Mark /><b>Jarvis</b></div>{reply ? <div className="message-text streaming">{reply}</div> : <div className="waiting" role="status"><i /><i /><i /><span>{pending !== null ? 'Sending' : 'Thinking'}</span></div>}</article>}
+          {busy && !answered && <article className="message assistant"><div className="byline"><Mark /><b>Jarvis</b></div>{visibleReply ? <div className="message-text streaming"><RichText text={visibleReply} /></div> : <div className="waiting" role="status"><i /><i /><i /><span>{pending !== null ? 'Sending' : 'Thinking'}</span></div>}</article>}
         </div>}
       </div>
       <div className="dock-wrap"><div className="dock">{away && <button className="latest" type="button" onClick={latest}><Icon name="down" /> Latest messages</button>}{error && <p className="error" role="alert">{error}</p>}

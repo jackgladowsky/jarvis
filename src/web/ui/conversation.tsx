@@ -1,4 +1,6 @@
-import { Fragment, memo, useEffect, useRef, useState } from 'react';
+import { Fragment, lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
+import type { ComponentType } from 'react';
+import type { Components } from 'react-markdown';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -30,17 +32,33 @@ const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-d
 const dayLabel = (m: Message) => day.format(new Date(m.time));
 function Clock({ time }: { time: string }) { return <time dateTime={time}>{clock.format(new Date(time))}</time>; }
 
-const RichText = memo(function RichText({ text }: { text: string }) {
-  return <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img', 'input']} urlTransform={url => /^https?:\/\//i.test(url) ? url : undefined}
-    components={{ a: ({ href, children }) => href ? <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> : <span>{children}</span> }}>{text}</Markdown>;
+const CodeTokens = lazy<ComponentType<{ language: string; text: string }>>(() => import('./code-tokens').catch(() => ({ default: ({ text }: { text: string }) => <>{text}</> })));
+const elements: Components = {
+  a: ({ href, children }) => href ? <a href={href} target="_blank" rel="noreferrer noopener">{children}</a> : <span>{children}</span>,
+  input: ({ checked }) => <input type="checkbox" disabled checked={Boolean(checked)} aria-label={checked ? 'Completed' : 'Not completed'} />,
+  pre: ({ node, children }) => {
+    const code = node?.children[0];
+    if (code?.type !== 'element' || code.tagName !== 'code') return <pre>{children}</pre>;
+    const classes = code.properties.className;
+    const language = Array.isArray(classes) ? classes.find(c => typeof c === 'string' && c.startsWith('language-'))?.toString().slice(9) : '';
+    // mdast adds one terminal newline to its <code> representation.
+    const text = code.children.map(c => c.type === 'text' ? c.value : '').join('').replace(/\n$/, '');
+    return <figure className="code-block"><figcaption><span>{language || 'Code'}</span><CopyButton text={text} kind="code" /></figcaption>
+      <pre tabIndex={0} aria-label={language ? `${language} code` : 'Code block'}><code>{language && text.length <= 16000
+        ? <Suspense fallback={text}><CodeTokens text={text} language={language.toLowerCase()} /></Suspense> : text}</code></pre></figure>;
+  },
+  table: ({ children }) => <div className="table-scroll" tabIndex={0} role="region" aria-label="Markdown table"><table>{children}</table></div>,
+};
+export const RichText = memo(function RichText({ text }: { text: string }) {
+  return <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']} urlTransform={url => /^https?:\/\//i.test(url) ? url : undefined} components={elements}>{text}</Markdown>;
 });
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, kind = 'reply' }: { text: string; kind?: 'reply' | 'code' }) {
   const [state, set] = useState<'idle' | 'copied' | 'error'>('idle');
   useEffect(() => { if (state !== 'idle') { const timer = setTimeout(() => set('idle'), 1800); return () => clearTimeout(timer); } }, [state]);
-  const label = state === 'copied' ? 'Copied' : state === 'error' ? 'Couldn’t copy' : 'Copy reply';
+  const label = state === 'copied' ? 'Copied' : state === 'error' ? 'Couldn’t copy' : `Copy ${kind}`;
   return <button type="button" className="copy" title={label} aria-label={label} onClick={async () => {
     try { await navigator.clipboard.writeText(text); set('copied'); } catch { set('error'); }
-  }}><Icon name={state === 'copied' ? 'check' : 'copy'} /><span role="status">{state !== 'idle' && label}</span></button>;
+  }}><Icon name={state === 'copied' ? 'check' : 'copy'} /><span role="status">{state !== 'idle' ? label : kind === 'code' ? 'Copy' : ''}</span></button>;
 }
 const Entry = memo(function Entry({ m }: { m: Message }) {
   return <article id={`message-${m.id}`} tabIndex={-1} className={`message ${m.role}`}>
