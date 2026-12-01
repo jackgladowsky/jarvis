@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { currentOwnerTurn } from '../owner-turn.mjs';
 
-// Lifecycle runs need model trace IDs, not owner authority. No tool consults this scope.
-const startupRuns = new AsyncLocalStorage();
-export const withStartupTrace = (runId, fn) => startupRuns.run({ runId, kind: 'startup' }, fn);
-const traceRun = () => currentOwnerTurn() ?? startupRuns.getStore();
+// These runs need model trace IDs, not Telegram owner authority. No tool consults this scope.
+const tracedRuns = new AsyncLocalStorage();
+export const withStartupTrace = (runId, fn) => tracedRuns.run({ runId, kind: 'startup' }, fn);
+export const withWebTrace = (runId, fn) => tracedRuns.run({ runId, surface: 'web' }, fn);
+const traceRun = () => currentOwnerTurn() ?? tracedRuns.getStore();
 const turns = new WeakMap();
 // Application IDs for observable message objects, not provider IDs. Don't guess when Pi replaces an object.
 const messageLinks = new WeakMap();

@@ -30,7 +30,7 @@ async function greeting(session, signal) {
 
 // Observe the first successful poll rather than announcing readiness on a failed
 // handshake. Use the real poller (no second getUpdates, no dropped updates).
-export function attachStartupNotice(bot, ownerId, session, record) {
+export function attachStartupNotice(bot, ownerId, session, record, onSettled) {
   if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Expected a private Telegram owner ID');
   let attempted = false;
   bot.api.config.use(async (prev, method, payload, signal) => {
@@ -48,7 +48,7 @@ export function attachStartupNotice(bot, ownerId, session, record) {
     if (signal?.aborted) abort();
     try { await withStartupTrace(runId, () => notify(runId, stop.signal)); }
     catch { console.error('Startup notice incomplete; not retrying.'); }
-    finally { signal?.removeEventListener('abort', abort); }
+    finally { signal?.removeEventListener('abort', abort); onSettled?.(); }
     return response;
   });
 

@@ -17,7 +17,7 @@ export function createApprovalLane({ report = () => {} } = {}) {
         report(); // the middleware already returned; don't log SDK error payloads
       }).finally(() => { if (active === slot) active = undefined; });
       slot.finished = finished;
-      await Promise.race([wake.promise, finished]);
+      return Promise.race([wake.promise, finished]);
     },
     waitForTap(ask) {
       const slot = storage.getStore();

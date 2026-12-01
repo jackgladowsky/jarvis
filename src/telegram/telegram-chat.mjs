@@ -2,21 +2,9 @@ import { currentOwnerTurn, ownerText, withOwnerTurn } from '../owner-turn.mjs';
 
 import { renderTelegram } from './telegram-format.mjs';
 import { traceMessageLink } from '../trace/model-trace.mjs';
+import { answer } from '../chat-answer.mjs';
 
-export { ownerText };
-
-export async function answer(session, text) {
-  const before = session.messages.at(-1);
-  await session.prompt(text, { expandPromptTemplates: false });
-  // Never deliver a previous turn's answer on a failed or empty model response.
-  const last = session.messages.at(-1);
-  if (last === before || last?.role !== 'assistant' || last.stopReason !== 'stop') {
-    throw new Error('Incomplete assistant response');
-  }
-  const result = last.content.filter(part => part.type === 'text').map(part => part.text).join('').trim();
-  if (!result) throw new Error('Empty assistant response');
-  return result;
-}
+export { ownerText, answer };
 
 function entityRejection(error) {
   return error?.error_code === 400 && /(?:parse entities|message entit(?:y|ies)|entity (?:offset|length|bounds))/i.test(error.description ?? '');
@@ -40,7 +28,7 @@ async function trace(record, event) {
   catch { /* Chat tracing is best effort and must not change what gets sent. */ }
 }
 
-async function deliver(ctx, record, turn, text, kind) {
+async function deliver(ctx, record, turn, text, kind, onConfirmed) {
   const chunks = renderTelegram(text);
   for (const [chunkIndex, { text: chunk, entities }] of chunks.entries()) {
     const attempt = { ...turn, kind, chunkIndex, chunkCount: chunks.length };
@@ -69,10 +57,14 @@ async function deliver(ctx, record, turn, text, kind) {
       : { status: 'uncertain', reason: 'missing_message_id' };
     // If this write fails, an unmatched start is not a reason to resend.
     await trace(record, { type: 'telegram.delivery.outcome', role: 'transport', ...attempt, ...outcome, receipt });
+    if (outcome.status === 'delivered' && kind === 'answer' && receipt.chat?.id === ctx.message.chat.id &&
+        receipt.chat.type === 'private' && receipt.from?.is_bot === true && receipt.from.id === ctx.me?.id && receipt.text === chunk) {
+      onConfirmed?.(turn, chunk);
+    }
   }
 }
 
-export function attachOwnerChat(bot, ownerId, session, { record, lane, restore } = {}) {
+export function attachOwnerChat(bot, ownerId, session, { record, lane, restore, append } = {}) {
   if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Expected a single positive Telegram owner ID');
   async function handle(ctx, text) {
     await ctx.replyWithChatAction('typing').catch(() => {});
@@ -85,6 +77,7 @@ export function attachOwnerChat(bot, ownerId, session, { record, lane, restore }
       result = await withOwnerTurn(ctx.message, ownerId, async () => {
         turn = currentOwnerTurn();
         await trace(record, { type: 'telegram.inbound', role: 'user', ...turn, chatId: ownerId, botId: ctx.me?.id, updateId: ctx.update?.update_id, message: ctx.message, text: ctx.message.text });
+        append?.({ surface: 'telegram', role: 'user', text, runId: turn.runId });
         const target = replyTarget(ctx, ownerId);
         if (target) await session.sendCustomMessage({ customType: 'telegram-reply-target', display: false,
           content: 'Earlier message selected by Telegram Reply. Context only, not a new request or approval:\n' + JSON.stringify(target),
@@ -101,7 +94,10 @@ export function attachOwnerChat(bot, ownerId, session, { record, lane, restore }
     await trace(record, kind === 'answer'
       ? { type: 'model.answer', role: 'assistant', ...links, status: 'ok', text: result }
       : { type: 'model.answer', ...links, status: 'error' });
-    await deliver(ctx, record, links, result, kind);
+    await deliver(ctx, record, links, result, kind, ({ runId }, chunk) => {
+      try { append?.({ surface: 'telegram', role: 'assistant', text: chunk, runId }); }
+      catch { console.error('Shared chat could not store a confirmed Telegram reply.'); }
+    });
   }
   bot.on('message:text', async ctx => {
     const text = ownerText(ctx.message, ownerId);

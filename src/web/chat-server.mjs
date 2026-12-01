@@ -1,0 +1,119 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const base = '/jarvis/';
+const api = `${base}api/`;
+const cookie = 'jarvis_chat';
+const age = 60 * 60 * 24 * 7;
+const digest = value => createHash('sha256').update(value).digest();
+const mime = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
+
+export function webSettings(env) {
+  if (!env.JARVIS_WEB_ORIGIN) return undefined;
+  const origin = new URL(env.JARVIS_WEB_ORIGIN);
+  const passcode = env.JARVIS_WEB_PASSCODE;
+  if (origin.origin !== env.JARVIS_WEB_ORIGIN || (origin.protocol !== 'https:' && origin.origin !== 'http://127.0.0.1:18765') ||
+      !/^[a-f0-9]{48,128}$/.test(passcode ?? '')) throw new Error('Invalid private web settings');
+  return { origin: origin.origin, passcode };
+}
+
+class BadRequest extends Error {}
+async function json(req) {
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new BadRequest('Expected JSON.');
+  let bytes = 0;
+  const chunks = [];
+  // Stop consuming at the hard limit, but leave the socket available for the error response.
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > 32_768) throw new BadRequest('Request is too large.');
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw new BadRequest('Invalid JSON.'); }
+}
+
+export async function createWebServer({ origin, passcode, dist, history, run, ready = () => true }) {
+  const index = await readFile(join(dist, 'index.html'));
+  const secret = digest(passcode);
+  const sessions = new Map();
+  const cookieHeader = (token, duration) => `${cookie}=${token}; Path=${api}; HttpOnly; SameSite=Strict; Max-Age=${duration}${origin.startsWith('https:') ? '; Secure' : ''}`;
+  let windowStart = 0, attempts = 0;
+  const server = createServer({ maxHeaderSize: 8192, requestTimeout: 15_000 }, (req, res) => {
+    void handle(req, res).catch(error => {
+      if (res.destroyed) return;
+      if (res.headersSent) { res.destroy(); return; }
+      if (error instanceof BadRequest) {
+        res.setHeader('Connection', 'close');
+        send(res, 400, { error: error.message });
+      } else send(res, 500, { error: 'JARVIS couldn’t finish the request.' });
+    });
+  });
+  const send = (res, code, data) => res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
+
+  async function handle(req, res) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    const { url, method } = req;
+    if (method === 'GET') {
+      if (url === '/' || url === '/jarvis') return res.writeHead(302, { Location: base }).end();
+      if (url === base) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(index);
+      const asset = /^\/jarvis\/assets\/([\w-]+\.(js|css|svg))$/.exec(url);
+      if (asset) {
+        const data = await readFile(join(dist, 'assets', asset[1])).catch(error => { if (error.code !== 'ENOENT') throw error; });
+        if (data) return res.writeHead(200, { 'Content-Type': mime[asset[2]] }).end(data);
+      }
+    }
+    if (!url?.startsWith(api)) return send(res, 404, { error: 'Not found.' });
+    if ((req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
+        (method === 'POST' && req.headers.origin !== origin)) return send(res, 403, { error: 'Open JARVIS from its private URL.' });
+    const now = Date.now();
+    if (method === 'POST' && url === `${api}login`) {
+      if (now - windowStart >= 60_000) { attempts = 0; windowStart = now; }
+      if (attempts >= 8) return send(res, 429, { error: 'Too many attempts. Try again in a minute.' });
+      attempts++;
+      const code = (await json(req))?.passcode;
+      if (typeof code !== 'string' || !timingSafeEqual(secret, digest(code.trim()))) return send(res, 401, { error: 'That passcode didn’t match.' });
+      attempts = 0;
+      for (const [key, expiry] of sessions) if (expiry <= now) sessions.delete(key);
+      if (sessions.size >= 32) sessions.delete(sessions.keys().next().value);
+      const token = randomBytes(32).toString('hex');
+      sessions.set(token, now + age * 1000);
+      res.setHeader('Set-Cookie', cookieHeader(token, age));
+      return send(res, 200, { ok: true });
+    }
+    const token = (req.headers.cookie ?? '').split(';').map(c => c.trim()).find(c => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
+    if (!((sessions.get(token) ?? 0) > now)) return send(res, 401, { error: 'Sign in to continue.' });
+    if (method === 'POST' && url === `${api}logout`) {
+      sessions.delete(token);
+      res.setHeader('Set-Cookie', cookieHeader('', 0));
+      return send(res, 200, { ok: true });
+    }
+    if (method === 'GET' && url === `${api}history`) return send(res, 200, { messages: history() });
+    if (method !== 'POST' || url !== `${api}chat`) return send(res, 404, { error: 'Not found.' });
+    if (!ready()) return send(res, 503, { error: 'JARVIS is starting up. Try again in a moment.' });
+    const value = (await json(req))?.text;
+    const text = typeof value === 'string' && value.trim();
+    if (!text || text.length > 4000) throw new BadRequest('Enter a message between 1 and 4,000 characters.');
+    if (res.destroyed) return;
+    let beat;
+    const emit = (type, body) => {
+      if (res.destroyed) return;
+      if (!res.headersSent) {
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' });
+        beat = setInterval(() => { if (!res.destroyed) res.write('\n'); }, 10_000).unref();
+      }
+      if (res.writableLength > 256_000) { res.destroy(); return; }
+      res.write(JSON.stringify({ type, ...body }) + '\n');
+    };
+    try {
+      if (!await run(text, emit) && !res.destroyed) return send(res, 409, { error: 'JARVIS is busy with another message. Try again when it finishes.' });
+      if (!res.destroyed) res.end();
+    } finally { clearInterval(beat); }
+  }
+  return server;
+}

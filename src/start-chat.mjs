@@ -15,6 +15,7 @@ import { createGmailButtons } from './telegram/gmail-buttons.mjs';
 import { createApprovalLane } from './telegram/approval-lane.mjs';
 import { createSessionTrace } from './trace/session-trace.mjs';
 import { instrumentModelRuntime, subscribeSessionTrace } from './trace/model-trace.mjs';
+import { webSettings } from './web/chat-server.mjs';
 
 async function main() {
   const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -49,7 +50,8 @@ async function main() {
     try { await trace.record(event); }
     catch (error) { console.error(`Trace write failed: session ${sessionId}, event ${event.type}`); throw error; }
   };
-  instrumentModelRuntime(modelRuntime, record);
+  let web;
+  instrumentModelRuntime(modelRuntime, event => event.surface === 'web' ? web?.record(event) : record(event));
   const tools = selectNativeTools({ mode: process.env.JARVIS_NATIVE_TOOLS, workspace: cwd, record });
   if (tools.length) {
     // Pi's 0600 long-output artifacts stay inside the readable workspace, not global /tmp.
@@ -64,7 +66,7 @@ async function main() {
   tools.push(...configured);
   const bot = new Bot(token);
   const gmailEntry = selectGmailEntry(servers, process.env.JARVIS_GMAIL);
-  const lane = gmailEntry ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
+  const lane = gmailEntry || process.env.JARVIS_WEB_ORIGIN ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
   const buttons = gmailEntry ? createGmailButtons({ bot, ownerId: owner, record }) : undefined;
   tools.push(...createConfiguredGmailTools(gmailEntry, { dir: join(dir, 'gmail'), record,
     ask: req => lane.waitForTap(() => buttons.ask(req)) }));
@@ -75,17 +77,30 @@ async function main() {
     deferredCatalog: tools.filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: session.systemPrompt });
   console.log(`Session trace: ${sessionId}`);
   console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);
+  try {
+    const settings = webSettings(process.env);
+    if (settings) {
+      await bot.init();
+      const { startWebChat } = await import('./web/web-chat.mjs');
+      web = await startWebChat({ dir, owner, botId: bot.botInfo.id, cwd, agentDir, modelRuntime, model,
+        thinkingLevel: process.env.JARVIS_THINKING_LEVEL, traceDir, lane, limit, settings });
+      console.log('Private web chat listening on loopback port 18765.');
+    }
+  } catch { console.error('Private web chat unavailable. Check web settings, the frontend build and port 18765. Continuing with Telegram.'); }
   const restore = createRecentChatRestore({ root: traceDir, ownerId: owner, session, limit, record });
-  attachOwnerChat(bot, owner, session, { record, lane, restore });
-  attachStartupNotice(bot, owner, session, record);
+  attachOwnerChat(bot, owner, session, { record, lane, append: web?.history.append,
+    restore: web ? web.history.sync('telegram', session, limit, record, restore) : restore });
+  attachStartupNotice(bot, owner, session, record, () => web?.markReady());
   bot.catch(() => console.error('Telegram update failed; message and credentials omitted.'));
-  const stop = () => { buttons?.close(); if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };
+  const stop = () => { web?.stop(); buttons?.close(); if (bot.isRunning()) void bot.stop().catch(() => {}); void session.abort().catch(() => {}); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
   try {
     await bot.start({ allowed_updates: gmailEntry ? ['message', 'callback_query'] : ['message'], onStart: () => console.log('JARVIS v1 is polling for owner DMs.') });
   } finally {
     buttons?.close();
+    web?.stop();
     if (lane) { await session.abort().catch(() => {}); await lane.drain(); }
+    await web?.close().catch(() => console.error('Private web chat shutdown was incomplete.'));
     unsubscribe(); session.dispose(); await modelRuntime.settleCredentialWrites();
     await record({ type: 'session.end', role: 'system' });
     await trace.flush();

@@ -124,7 +124,7 @@ function scrubPem(text) {
   return pieces.length ? [...pieces, text.slice(last)].join('') : text;
 }
 
-function scrub(text) {
+export function redactTraceText(text) {
   return scrubLabels(scrubPem(text))
     .replace(/(?<!\d)\d{5,}:[a-z0-9_-]{25,}/gi, REDACTED)
     .replace(/(?<![\w-])(?:sk-[\w-]{16,}|gh[pousr]_[a-z0-9]{20,}|github_pat_[\w]{20,}|xox[baprs]-[\w-]{10,}|AIza[\w-]{30,}|(?:AKIA|ASIA)[A-Z0-9]{16})/g, REDACTED)
@@ -132,7 +132,7 @@ function scrub(text) {
 }
 
 function sanitize(value, ancestors = new WeakSet()) {
-  if (typeof value === 'string') return scrub(value);
+  if (typeof value === 'string') return redactTraceText(value);
   if (typeof value === 'bigint') return value.toString();
   if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
   if (typeof value !== 'object') return null;
@@ -141,7 +141,7 @@ function sanitize(value, ancestors = new WeakSet()) {
   if (ArrayBuffer.isView(value) || types.isAnyArrayBuffer(value)) return '[OMITTED: binary data]';
   if (value instanceof Headers) {
     const headers = Object.create(null);
-    Headers.prototype.forEach.call(value, (field, key) => { headers[scrub(key)] = secretKey(key) ? REDACTED : scrub(field); });
+    Headers.prototype.forEach.call(value, (field, key) => { headers[redactTraceText(key)] = secretKey(key) ? REDACTED : redactTraceText(field); });
     return headers;
   }
   ancestors.add(value);
@@ -164,7 +164,7 @@ function sanitize(value, ancestors = new WeakSet()) {
     for (const key of keys) {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       const field = descriptor?.value;
-      let cleanKey = scrub(key);
+      let cleanKey = redactTraceText(key);
       while (Object.hasOwn(result, cleanKey)) cleanKey = `[REDACTED KEY ${++collision}]`;
       if (secretKey(key) || (key === 'value' && typeof header === 'string' && secretKey(header))) result[cleanKey] = REDACTED;
       else if ((hidden && !PRIVATE_METADATA.has(key) && !(key === 'thought' && field === true)) ||
@@ -334,7 +334,7 @@ export function createSessionTrace({ dir, sessionId, chatId }) {
     throw new TypeError('Invalid trace session ID');
   }
   if (!(typeof chatId === 'string' && chatId.length > 0) && !Number.isSafeInteger(chatId)) throw new TypeError('Invalid trace chat ID');
-  const traceChatId = typeof chatId === 'string' ? scrub(chatId) : chatId;
+  const traceChatId = typeof chatId === 'string' ? redactTraceText(chatId) : chatId;
   const root = resolve(dir);
   const directory = join(root, sessionId);
   const log = join(directory, 'events.jsonl');
