@@ -19,8 +19,9 @@ test('copy only web messages to the configured DM with native assistant formatti
   assert.equal(calls.at(-1), 'Hello there');
   assert.deepEqual(entities.at(-1), [{ type: 'bold', offset: 0, length: 5 }]);
   await mirror({ ...msg, role: 'user', text: '/test *literal*' });
-  assert.equal(calls.at(-1), 'You · Web\n/test *literal*');
-  assert.deepEqual(entities.at(-1), []);
+  assert.equal(calls.at(-1), 'You · via web\n\n/test *literal*');
+  assert.deepEqual(entities.at(-1).map(({ type, offset, length }) => [type, calls.at(-1).slice(offset, offset + length)]),
+    [['bold', 'You'], ['italic', 'via web']]);
   await assert.rejects(mirror({ ...msg, surface: 'telegram' }));
   assert.equal(events.filter(e => e.status === 'delivered' && e.runId === 'r' && e.historyId === 9).length, calls.length);
 });
@@ -35,7 +36,7 @@ test('an uncertain mirror does not retry, reorder or fail the web turn', async (
   const run = webTurn({ lane: createApprovalLane(), session, mirror, record, sync: async () => {},
     append: m => { history.push(m); return { ...m, id: history.length }; } });
   assert.equal(await run('Hello', type => emitted.push(type)), true);
-  assert.deepEqual(attempts, ['You · Web\nHello', 'Hi!']);
+  assert.deepEqual(attempts, ['You · via web\n\nHello', 'Hi!']);
   assert.deepEqual(emitted, ['accepted', 'done', 'warning']);
   assert.equal(history.length, 2); assert.equal(traces.filter(e => e.status === 'uncertain').length, 2);
 });

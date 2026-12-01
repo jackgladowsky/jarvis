@@ -3,12 +3,13 @@ import { sendTelegramChunk } from './send-chunk.mjs';
 
 // The bot cannot post as the owner. Label owner text and keep it literal.
 function ownerChunks(text) {
-  const prefix = 'You · Web\n';
+  const prefix = 'You · via web\n\n';
+  const header = [{ type: 'bold', offset: 0, length: 3 }, { type: 'italic', offset: 6, length: 7 }];
   const chunks = [];
   for (let start = 0; start < text.length;) {
     let end = Math.min(text.length, start + 4096 - prefix.length);
     if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
-    chunks.push({ text: prefix + text.slice(start, end), entities: [] });
+    chunks.push({ text: prefix + text.slice(start, end), entities: header });
     start = end;
   }
   return chunks;
