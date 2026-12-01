@@ -10,7 +10,9 @@ import { createWebServer, webSettings } from '../src/web/chat-server.mjs';
 const origin = 'https://private.example:8443', login = 'owner@example.test';
 function call(address, route, headers = {}, payload) {
   return new Promise((resolve, reject) => {
-    const req = request({ ...address, path: `/jarvis/api/${route}`, method: payload ? 'POST' : 'GET',
+    // This fixture closes and reopens the same socket path. Don't reuse a
+    // keep-alive connection to the previous server during the restart check.
+    const req = request({ ...address, agent: false, path: `/jarvis/api/${route}`, method: payload ? 'POST' : 'GET',
       headers: { ...headers, ...(payload && { 'Content-Type': 'application/json' }) } }, res => {
       let text = ''; res.setEncoding('utf8'); res.on('data', chunk => { text += chunk; });
       res.on('end', () => resolve({ status: res.statusCode, text, headers: res.headers }));
