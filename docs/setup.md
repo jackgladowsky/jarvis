@@ -1,5 +1,31 @@
 # Setting up JARVIS
 
+## Host private web chat
+
+The same `jarvis-v1.service` can serve Telegram and a web workspace. Build the static app once per code change with `pnpm web:build`. The app binds only to `127.0.0.1:18765`. Put it behind **Tailscale Serve** for private HTTPS access from your devices; do not use Funnel or forward the port publicly. Pick a dedicated unused HTTPS port so other Serve routes are untouched.
+
+1. Check `tailscale serve status` and get the server’s exact Tailscale DNS name. Use an origin like `https://<server>.<tailnet>.ts.net:8443` (no trailing slash or path). Create a fresh private environment file from the service owner’s shell:
+
+   ```sh
+   ( umask 077; set -C
+     printf 'JARVIS_WEB_ORIGIN=%s\nJARVIS_WEB_PASSCODE=%s\n' \
+       'https://<server>.<tailnet>.ts.net:8443' "$(openssl rand -hex 24)" > ~/.jarvis/web.env )
+   ```
+
+   Save the passcode in your password manager through a private terminal. Don’t put it in a URL or share it in chat.
+2. Add a user-unit drop-in for `jarvis-v1.service` (for example, `~/.config/systemd/user/jarvis-v1.service.d/70-web.conf`):
+
+   ```ini
+   [Service]
+   EnvironmentFile=%h/.jarvis/web.env
+   ```
+
+   Build and test before the cutover. Coordinate an idle restart window because the restart interrupts turns and sends a Telegram greeting. Run `systemctl --user daemon-reload` and restart `jarvis-v1.service` according to the [ops runbook](../.agents/skills/jarvis-ops/SKILL.md). Do not start another poller. If web setup fails, Telegram continues without the web listener.
+3. Start `tailscale serve --bg --https=8443 http://127.0.0.1:18765` and confirm the new proxy says **tailnet only**. On a device signed in to Tailscale, open `https://<server>.<tailnet>.ts.net:8443/jarvis/` and unlock it with the passcode. Browser sessions expire after seven days or on service restart. The passcode is in addition to tailnet access.
+4. Send a test word on the web, ask for it on Telegram, then ask on the web what you just asked in Telegram. On the next coordinated restart, sign in again and confirm the conversation is still there. To disable web access, turn off just its Serve port (`tailscale serve --https=8443 off`), remove the web drop-in, then reload and restart at an idle point. Leave the transcript and other Serve routes alone.
+
+The web UI displays the latest 100 messages. First startup seeds it with up to 100 accepted messages and confirmed answer chunks from the existing Telegram bot/owner conversation, if available. New web and Telegram text is stored under `~/.jarvis/conversation/` (private SQLite); back it up as private state. `JARVIS_RESTORE_MESSAGES` limits what the model receives from this history, not what is stored or visible in the browser. Telegram keeps its existing tools and approval flow. Web has its own tool-free Pi context; only transcript text crosses over, not raw tool output, credentials, or approval grants. If either interface is answering, the other asks you to retry instead of starting a second turn.
+
 ## Try private Telegram chat (foreground preview)
 
 1. From the repository root, install the pinned dependencies as above. Use a separate test bot from BotFather so you don't compete with a production poller. Never paste a token into chat or commit it.

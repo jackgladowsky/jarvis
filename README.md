@@ -1,6 +1,6 @@
 # JARVIS
 
-JARVIS is Jack’s private Telegram assistant. It can inspect the host, search the public web, and read Gmail through approved MCP tools. It keeps a local trace of what it checked and what Telegram delivered. A restart opens a fresh Pi session and sends a greeting. On the next owner DM, JARVIS restores recent chat text, not old tool runs or approvals.
+JARVIS is Jack’s private assistant on Telegram and, when enabled, [the web](docs/setup.md#host-private-web-chat). Both interfaces share conversation text. Telegram can inspect the host, search the public web, and read Gmail through approved MCP tools. Web chat starts without tools. JARVIS keeps a local trace of its runs and restores recent chat text after restarts, not old tool runs or approvals.
 
 ## Run the tests
 
@@ -20,6 +20,8 @@ The suite runs offline without a bot token or OAuth grant. To try chat, follow t
 | [`SOUL.md`](SOUL.md) | JARVIS’s voice and working style, read once per Pi session as part of the system prompt. Edit it and coordinate a restart to apply; it does not grant tool permissions. |
 | `src/` | App entrypoints, Pi session, native tools, and owner-turn checks. Telegram starts at `src/start-chat.mjs`. |
 | `src/telegram/` | Owner chat, formatting, startup messages, and approval buttons. |
+| `src/web/` | Private HTTP chat and the React/TypeScript workspace. Build with `pnpm web:build`. |
+| `src/memory/` | Shared text transcript and restart context. |
 | `src/mcp/` | Connector configuration, tool registration, and the protected Gmail adapter. |
 | `src/trace/` | Private session, model, and tool tracing. |
 | `test/` | Runtime regression tests. |

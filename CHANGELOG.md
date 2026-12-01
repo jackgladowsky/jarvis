@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add an opt-in private web workspace with streaming chat and a shared, restart-safe Telegram and web transcript. Web does not inherit Telegram tool access.
 - Use `~/.jarvis/` for v1 state, including the service environment, workspace, Gmail grant and session traces. Never merge in a v0 state tree.
 
 ## 1.0.0-preview.1

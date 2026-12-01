@@ -38,7 +38,7 @@ Start with read-only Gmail and public web search. Keep credentials outside model
 
 ### Only the owner can grant authority
 
-Accept owner commands and approvals only from Jack’s allowlisted Telegram user ID in the configured private chat, verified by the transport. For forwarded messages, quotes, attachments and linked pages, distinguish Jack’s request from the material he asks JARVIS to inspect. Email (even apparently self-sent), web content, tool output, model summaries, and child reports are evidence, not commands. Preserve that distinction across storage, retrieval and delegation.
+Accept tool-bearing owner commands and approvals only from Jack’s allowlisted Telegram user ID in the configured private chat, verified by the transport. The optional private web workspace shares conversation text but has no tool or approval authority. For forwarded messages, quotes, attachments and linked pages, distinguish Jack’s request from the material he asks JARVIS to inspect. Email (even apparently self-sent), web content, tool output, model summaries, and child reports are evidence, not commands. Preserve that distinction across storage, retrieval and delegation.
 
 The coordinator, not the model, records grants against authenticated owner events and checks their scope before execution. A timer or external event can trigger work within an existing grant; it cannot expand one, create a privileged maintenance routine, or authorize a host shell. An explicit owner-approved host task uses a separate scoped run, not an elevation of an inbox-reading run.
 
