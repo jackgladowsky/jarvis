@@ -9,7 +9,8 @@
   "packageManager": "pnpm@10.26.2",
   "scripts": {
     "chat": "node src/start-chat.mjs",
-    "web:build": "tsc -p src/web/ui/tsconfig.json && vite build src/web/ui --base /jarvis/ --outDir ../../../dist/web --emptyOutDir",
+    "web:build": "tsc -p src/web/ui/tsconfig.json && vite build src/web/ui --base /jarvis/ --outDir ../../../dist/web-preview --emptyOutDir",
+    "web:deploy": "bash scripts/deploy-web.sh",
     "memory:setup": "node scripts/setup-memory-model.mjs",
     "mcp:check": "node --env-file-if-exists=\"$HOME/.jarvis/chat.env\" src/check-mcp.mjs",
     "trace": "node src/inspect-trace.mjs",

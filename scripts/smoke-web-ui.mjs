@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const profile = await mkdtemp(join(tmpdir(), 'jarvis-ui-check-'));
-const dist = resolve(process.argv[2] || 'dist/web');
+const dist = resolve(process.argv[2] || 'dist/web-preview');
 const date = new Date().toISOString();
 let messages = [], authenticated = false, subscribers = new Set();
 const row = (text, role, surface = 'web') => ({ id: messages.length + 1, text, role, time: date, surface });
