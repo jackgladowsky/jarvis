@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Bot } from 'grammy';
@@ -61,6 +61,8 @@ for (const mode of ['generated', 'generation-error', 'ambiguous-send']) {
     assert.deepEqual(authority, [undefined]);
     assert.deepEqual(session.getActiveToolNames(), ['jarvis_fixture']);
     const attempt = events.find(e => e.type === 'model.attempt.start');
+    const voice = (await readFile(new URL('../SOUL.md', import.meta.url), 'utf8')).trim();
+    assert.ok(voice && attempt.context.systemPrompt.includes(voice));
     assert.deepEqual(attempt.context.tools, []);
     assert.ok(attempt.context.messages.some(m => JSON.stringify(m.content).includes('One-time service event')));
     assert.equal(attempt.telegramMessageId, undefined);

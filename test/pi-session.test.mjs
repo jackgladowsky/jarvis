@@ -10,6 +10,7 @@ async function fixture(t) {
   const cwd = await mkdtemp(join(tmpdir(), 'jarvis-pi-test-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   await writeFile(join(cwd, 'AGENTS.md'), 'project-instruction-canary');
+  await writeFile(join(cwd, 'SOUL.md'), 'workspace-voice-canary');
   const modelRuntime = await ModelRuntime.create({
     authPath: join(cwd, 'auth.json'), modelsPath: null, modelsStorePath: join(cwd, 'catalog.json'),
     refreshOnCreate: false, allowModelNetwork: false,
@@ -22,7 +23,7 @@ test('empty run inherits neither coding tools nor project instructions', async t
   const session = await openRunSession(await fixture(t));
   try {
     assert.deepEqual(session.getActiveToolNames(), []);
-    assert.doesNotMatch(session.systemPrompt, /project-instruction-canary/);
+    assert.doesNotMatch(session.systemPrompt, /project-instruction-canary|workspace-voice-canary/);
   } finally { session.dispose(); }
 });
 

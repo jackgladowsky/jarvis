@@ -73,7 +73,9 @@ test('reconstruct an owner DM, two inference attempts, a long tool result and a 
   assert.equal(finalMessage.attemptId, receipt.attemptId);
   assert.equal(finalMessage.message.content[0].text, 'Measured.');
   assert.ok(turn.some(e=>JSON.stringify(e).includes('totalTokens')));
-  assert.ok(turn.some(e=>JSON.stringify(e).includes('You are JARVIS.')));
+  const voice = (await readFile(new URL('../SOUL.md', import.meta.url), 'utf8')).trim();
+  assert.ok(voice && attemptStart.context.systemPrompt.includes(voice));
+  assert.match(attemptStart.context.systemPrompt, /Ask for explicit confirmation before destructive changes/);
   const second = events.find(e=>e.deliveredMessageId===10);
   assert.notEqual(second.runId, inbound.runId);
   const nextContext = events.find(e=>e.runId===second.runId && e.type==='model.attempt.start').context;
