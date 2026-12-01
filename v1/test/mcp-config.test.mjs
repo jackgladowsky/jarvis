@@ -66,15 +66,15 @@ test('rejects unsupported schema, transports, discovery, and invalid exposure ev
   await reject({ mcpServers: { safe: entry(), unsafe: entry({ enabled: false, url: 'http://mcp.example.test/' }) } });
 });
 
-test('keeps names exact and bounded for jarvis_mcp__<server>__<tool>', async t => {
+test('keeps names exact and bounded for <server>__<tool>', async t => {
   const { path, save, reject } = await fixture(t);
   const server = 's'.repeat(20);
-  const tool = 'r'.repeat(30);
+  const tool = 'r'.repeat(42);
   await save(wrap(entry({ toolExposure: { [tool]: 'direct' } }), server));
   const [loaded] = await loadMcpConfig(path);
-  assert.equal(`jarvis_mcp__${loaded.name}__${Object.keys(loaded.toolExposure)[0]}`.length, 64);
+  assert.equal(`${loaded.name}__${Object.keys(loaded.toolExposure)[0]}`.length, 64);
   await reject(wrap(entry({ toolExposure: { [`${tool}r`]: 'direct' } }), server));
-  await reject(wrap(entry({ enabled: false, toolExposure: {} }), 's'.repeat(50)));
+  await reject(wrap(entry({ enabled: false, toolExposure: {} }), 's'.repeat(62)));
   for (const name of ['', 'foo__bar', 'foo_bar', 'foo-', 'FOO', ' example', 'constructor', 'prototype', '__proto__', 'tostring']) {
     await reject(wrap(entry(), name));
   }

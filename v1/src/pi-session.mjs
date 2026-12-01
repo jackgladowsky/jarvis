@@ -2,7 +2,7 @@ import {
   createAgentSession, createExtensionRuntime, createToolSearchExtension, SessionManager, SettingsManager,
 } from '@earendil-works/pi-coding-agent';
 import { currentOwnerTurn } from './owner-turn.mjs';
-import { isLocalMcpToolName } from './mcp-tool-names.mjs';
+import { localMcpToolName } from './mcp-tool-names.mjs';
 
 const searchName = 'tool_search';
 const gmailTool = name => name === 'jarvis_gmail_read' || name === 'jarvis_gmail_search';
@@ -23,8 +23,8 @@ export async function openRunSession({ cwd, agentDir, modelRuntime, model, think
   }
   // Keep Pi tool selectors (wildcards and +/- modifiers) out of this exact allowlist.
   const names = tools.map(tool => tool.name);
-  const exactName = name => typeof name === 'string' && (name.startsWith('jarvis_mcp__')
-    ? isLocalMcpToolName(name) : /^jarvis_[a-z0-9_]+$/.test(name));
+  const exactName = name => typeof name === 'string' && (name.includes('__')
+    ? localMcpToolName(...name.split('__')) === name : /^jarvis_[a-z0-9_]+$/.test(name));
   if (!names.every(exactName) || new Set(names).size !== names.length) {
     throw new Error('Expected unique exact JARVIS tool names');
   }

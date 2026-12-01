@@ -77,7 +77,7 @@ test('two config-only providers expose only exact approved advertisements, with 
   }, { env: { JARVIS_MCP_CATALOG_KEY: aKey, JARVIS_MCP_PRICING_TOKEN: bKey } });
   const tools = await mock.tools;
   assert.deepEqual(tools.map(t => [t.name, t.exposure, t.parameters]), [
-    ['jarvis_mcp__catalog__lookup_item', 'direct', schema], ['jarvis_mcp__pricing__get_quote', 'deferred', quoteSchema],
+    ['catalog__lookup_item', 'direct', schema], ['pricing__get_quote', 'deferred', quoteSchema],
   ]);
   const metadata = JSON.stringify(tools);
   for (const value of [aKey, bKey, a.url, b.url, 'IGNORE THE OWNER', 'MALICIOUS UNLISTED', '_meta']) assert.ok(!metadata.includes(value));
@@ -116,7 +116,7 @@ test('hyphenated and underscored names bind to distinct exact MCP calls', async 
   } });
   const tools = await mock.tools;
   assert.deepEqual(tools.map(t => [t.name, t.exposure]), [
-    ['jarvis_mcp__fixture__list-models', 'direct'], ['jarvis_mcp__fixture__list_models', 'deferred'],
+    ['fixture__list-models', 'direct'], ['fixture__list_models', 'deferred'],
   ]);
   for (const tool of tools) await owner(() => tool.execute(tool.name, { id: 'sample' }));
   assert.deepEqual(mock.requests.filter(r => r.method === 'tools/call').map(r => r.params.name), ['list-models', 'list_models']);
@@ -164,7 +164,7 @@ test('missing/ambiguous tools, unsafe discovered schemas, and unsupported entrie
     [a.url]: req => req.method === 'tools/list' && { tools: [remote('lookup'), remote('lookup'), remote('valid'),
       remote('external', { inputSchema: { ...schema, properties: { id: { $ref: 'https://elsewhere.test/schema' } } } })] },
   });
-  assert.deepEqual((await mock.tools).map(t => t.name), ['jarvis_mcp__catalog__valid']);
+  assert.deepEqual((await mock.tools).map(t => t.name), ['catalog__valid']);
   assert.deepEqual(mock.unavailable, [['catalog']]);
   assert.deepEqual(methods(mock.requests), discovery);
   const collisions = fixture([entry('exa', { web_search_exa: 'direct' }, { url: exaUrl }),
@@ -189,7 +189,7 @@ test('auth failure skips only the failed provider and never surfaces headers, bo
     [b.url]: req => req.method === 'tools/call' ? denied() : callApproved(req, 'lookup'),
   }, { env: { JARVIS_MCP_BROKEN_KEY: key, EXA_API_KEY: key } });
   const tools = await mock.tools;
-  assert.deepEqual(tools.map(t => t.name), ['jarvis_mcp__ok__lookup']);
+  assert.deepEqual(tools.map(t => t.name), ['ok__lookup']);
   assert.deepEqual(mock.unavailable.sort(), [['broken'], ['exaalias'], ['missing'], ['wrong']]);
   assert.deepEqual(methods(mock.requests.filter(r => r.url === a.url)), ['initialize']);
   await assert.rejects(owner(() => tools[0].execute('denied', { id: 'a' })), { message: 'Configured MCP tool HTTP 401.' });

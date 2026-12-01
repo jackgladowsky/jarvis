@@ -11,7 +11,7 @@ import { guardTool } from '../src/turn-tools.mjs';
 
 const ownerId = 41;
 const dm = { message_id: 12, chat: { type: 'private', id: ownerId }, from: { id: ownerId, is_bot: false }, text: 'Look it up.' };
-const lookupName = 'jarvis_mcp__fixture__lookup-item';
+const lookupName = 'fixture__lookup-item';
 const webName = 'jarvis_web_search';
 const mailName = 'jarvis_gmail_read';
 const searchName = 'tool_search';
@@ -165,6 +165,8 @@ test('legacy Gmail and Exa tools stay direct without discovery', async t => {
   const mixed = await open([fixtureTool(mailName), fixtureTool(lookupName, 'deferred')]);
   assert.match(mixed.systemPrompt, /tool_search/);
   assert.doesNotMatch(mixed.systemPrompt, /look for Gmail with tool_search/);
-  await assert.rejects(openRunSession({ ...config, tools: [fixtureTool(searchName)] }), /exact JARVIS tool names/);
+  for (const name of [searchName, 'jarvis_mcp__fixture__lookup', 'fixture__lookup*', 'fixture__lookup__other']) {
+    await assert.rejects(openRunSession({ ...config, tools: [fixtureTool(name)] }), /exact JARVIS tool names/);
+  }
   await assert.rejects(openRunSession({ ...config, tools: [fixtureTool(lookupName, 'codemode')] }), /direct or deferred/);
 });

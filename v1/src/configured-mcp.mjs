@@ -1,11 +1,10 @@
 import { McpClient, StreamableHttpTransport, normalizeMcpInputSchema } from '@earendil-works/pi-mcp';
 import { currentOwnerTurn } from './owner-turn.mjs';
 import { guardTool } from './turn-tools.mjs';
-import { isRemoteToolName } from './mcp-tool-names.mjs';
+import { localMcpToolName } from './mcp-tool-names.mjs';
 
 const exaTool = 'web_search_exa';
 const exaUrl = `https://mcp.exa.ai/mcp?tools=${exaTool}`;
-const prefix = 'jarvis_mcp__';
 const previewLimit = 16_384;
 const wireLimit = 256 * 1024;
 const omitted = '[REDACTED]';
@@ -13,8 +12,6 @@ const truncated = '[MCP output truncated]';
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const reserved = new Set(['prototype', ...Object.getOwnPropertyNames(Object.prototype).map(name => name.toLowerCase())]);
 const withinHost = (host, domain) => host === domain || host.endsWith(`.${domain}`);
-const serverId = name => typeof name === 'string' && /^[a-z0-9]+$/.test(name) &&
-  !reserved.has(name) && name.length + prefix.length + 3 <= 64;
 function hasSecret(text, secrets) {
   for (const secret of secrets) if (text.includes(secret)) return true;
   return false;
@@ -213,15 +210,14 @@ export async function createConfiguredMcpTools({ servers = [], env = {}, record,
   const secrets = new Set();
   const entries = [];
   for (const server of servers) {
-    if (server?.adapter !== 'standard' || server.enabled !== true || !serverId(server.name)) continue;
+    if (server?.adapter !== 'standard' || server.enabled !== true || !localMcpToolName(server.name, 'x')) continue;
     try {
       const url = new URL(server.url);
       const host = url.hostname.replace(/\.+$/, '');
       if (url.protocol !== 'https:' || url.username || url.password || url.hash || withinHost(host, 'gmailmcp.googleapis.com') ||
           ((server.name === 'exa' || withinHost(host, 'mcp.exa.ai')) && (server.name !== 'exa' || server.url !== exaUrl))) throw new Error();
       const exposure = new Map(Object.entries(server.toolExposure ?? {}).filter(([name, mode]) =>
-        isRemoteToolName(name) &&
-        `${prefix}${server.name}__${name}`.length <= 64 && (mode === 'direct' || mode === 'deferred')));
+        localMcpToolName(server.name, name) && (mode === 'direct' || mode === 'deferred')));
       if (!exposure.size) continue;
       const resolved = resolveHeaders(server, env);
       for (const value of resolved.secrets) secrets.add(value);
@@ -241,7 +237,7 @@ export async function createConfiguredMcpTools({ servers = [], env = {}, record,
         return [...entry.exposure].flatMap(([remoteName, exposure]) => {
           const remote = approved.get(remoteName);
           const isExa = entry.url === exaUrl && remoteName === exaTool;
-          const name = isExa ? 'jarvis_web_search' : `${prefix}${entry.name}__${remoteName}`;
+          const name = isExa ? 'jarvis_web_search' : localMcpToolName(entry.name, remoteName);
           const tool = remote && !hasSecret(name, localSecrets) &&
             definition({ entry, remote, exposure, name, isExa, secrets: localSecrets, timeoutMs, record });
           if (!tool) { unavailable(entry.name); return []; }
