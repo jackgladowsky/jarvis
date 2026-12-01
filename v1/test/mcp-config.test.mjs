@@ -37,7 +37,7 @@ test('missing config is empty; normalizes entries without resolving credentials 
   const exaHeaders = { 'x-api-key': '${EXA_API_KEY}' };
   const exampleHeaders = { Authorization: 'Bearer ${JARVIS_MCP_EXAMPLE_API_KEY}', 'X-Key': '${JARVIS_MCP_EXAMPLE_KEY}' };
   const exaTools = { web_search_exa: 'direct' };
-  const exampleTools = { look_up_2: 'deferred' };
+  const exampleTools = { look_up_2: 'deferred', 'list-models': 'direct', list_models: 'deferred' };
   await save({ mcpServers: {
     exa: entry({ url: exa, headers: exaHeaders, toolExposure: exaTools }),
     example: entry({ url: 'https://MCP.EXAMPLE.TEST:443/v1/mcp', headers: exampleHeaders, toolExposure: exampleTools }),
@@ -78,7 +78,11 @@ test('keeps names exact and bounded for jarvis_mcp__<server>__<tool>', async t =
   for (const name of ['', 'foo__bar', 'foo_bar', 'foo-', 'FOO', ' example', 'constructor', 'prototype', '__proto__', 'tostring']) {
     await reject(wrap(entry(), name));
   }
-  for (const name of ['', '*', 'lookup*', 'look.up', 'look-up', 'LOOKUP', 'look__up', '_lookup', 'lookup_', 'lookup\n',
+  const hyphen = entry({ url: `${example}?tools=list-models`, toolExposure: { 'list-models': 'direct' } });
+  await save(wrap(hyphen));
+  assert.equal((await loadMcpConfig(path))[0].url, hyphen.url);
+  await reject(wrap({ ...hyphen, toolExposure: { list_models: 'direct' } }), /exact tools query selector/);
+  for (const name of ['', '*', 'lookup*', 'look.up', '-look', 'look-', 'look--up', 'look_-up', 'LOOKUP', 'look__up', '_lookup', 'lookup_', 'lookup\n',
     'constructor', 'prototype', '__proto__', 'valueof', 'hasownproperty']) {
     await reject(wrap(entry({ toolExposure: { [name]: 'direct' } })));
   }

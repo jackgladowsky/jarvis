@@ -108,6 +108,21 @@ test('two config-only providers expose only exact approved advertisements, with 
   assert.deepEqual(mock.unavailable, []);
 });
 
+test('hyphenated and underscored names bind to distinct exact MCP calls', async () => {
+  const configured = entry('fixture', { 'list-models': 'direct', list_models: 'deferred', 'get-model': 'direct' });
+  const mock = fixture([configured], { [configured.url]: req => {
+    if (req.method === 'tools/list') return { tools: ['list-models', 'list_models', 'get_model'].map(n => remote(n)) };
+    if (req.method === 'tools/call') return { content: [{ type: 'text', text: req.params.name }] };
+  } });
+  const tools = await mock.tools;
+  assert.deepEqual(tools.map(t => [t.name, t.exposure]), [
+    ['jarvis_mcp__fixture__list-models', 'direct'], ['jarvis_mcp__fixture__list_models', 'deferred'],
+  ]);
+  for (const tool of tools) await owner(() => tool.execute(tool.name, { id: 'sample' }));
+  assert.deepEqual(mock.requests.filter(r => r.method === 'tools/call').map(r => r.params.name), ['list-models', 'list_models']);
+  assert.deepEqual(mock.unavailable, [['fixture']]); // get_model must not satisfy get-model
+});
+
 test('Exa is opt-in, has a trusted query-only tool and always asks for four results', async () => {
   const key = 'fixture-exa-only';
   const exa = entry('exa', { web_search_exa: 'deferred' }, { url: exaUrl, headers: { 'x-api-key': '${EXA_API_KEY}' } });

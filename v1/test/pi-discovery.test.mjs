@@ -11,7 +11,7 @@ import { guardTool } from '../src/turn-tools.mjs';
 
 const ownerId = 41;
 const dm = { message_id: 12, chat: { type: 'private', id: ownerId }, from: { id: ownerId, is_bot: false }, text: 'Look it up.' };
-const lookupName = 'jarvis_mcp__fixture__lookup';
+const lookupName = 'jarvis_mcp__fixture__lookup-item';
 const webName = 'jarvis_web_search';
 const mailName = 'jarvis_gmail_read';
 const searchName = 'tool_search';

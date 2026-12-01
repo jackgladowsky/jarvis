@@ -1,6 +1,7 @@
 import { McpClient, StreamableHttpTransport, normalizeMcpInputSchema } from '@earendil-works/pi-mcp';
 import { currentOwnerTurn } from './owner-turn.mjs';
 import { guardTool } from './turn-tools.mjs';
+import { isRemoteToolName } from './mcp-tool-names.mjs';
 
 const exaTool = 'web_search_exa';
 const exaUrl = `https://mcp.exa.ai/mcp?tools=${exaTool}`;
@@ -196,7 +197,7 @@ function definition({ entry, remote, exposure, name, isExa, secrets, timeoutMs, 
 /**
  * Accept normalized, enabled `standard` HTTPS entries only. Server IDs are
  * lowercase alphanumeric; exact remote IDs are lowercase alphanumeric words
- * joined by single underscores. No normalization/rewrites or >64-char local
+ * joined by single hyphens or underscores. No normalization/rewrites or >64-char local
  * names. Header values are dedicated server-scoped env refs (optionally Bearer).
  * Returns Pi ToolDefinitions with `exposure` for the host's tool selector.
  */
@@ -219,7 +220,7 @@ export async function createConfiguredMcpTools({ servers = [], env = {}, record,
       if (url.protocol !== 'https:' || url.username || url.password || url.hash || withinHost(host, 'gmailmcp.googleapis.com') ||
           ((server.name === 'exa' || withinHost(host, 'mcp.exa.ai')) && (server.name !== 'exa' || server.url !== exaUrl))) throw new Error();
       const exposure = new Map(Object.entries(server.toolExposure ?? {}).filter(([name, mode]) =>
-        /^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(name) && !reserved.has(name) &&
+        isRemoteToolName(name) &&
         `${prefix}${server.name}__${name}`.length <= 64 && (mode === 'direct' || mode === 'deferred')));
       if (!exposure.size) continue;
       const resolved = resolveHeaders(server, env);

@@ -1,6 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { isRemoteToolName } from './mcp-tool-names.mjs';
 
 const limit = 64 * 1024;
 const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
@@ -15,7 +16,6 @@ const reservedNames = new Set(['prototype', ...Object.getOwnPropertyNames(Object
 const transportHeaders = new Set(['host', 'connection', 'transfer-encoding', 'content-length', 'upgrade', 'te',
   'trailer', 'keep-alive', 'forwarded', 'mcp-session-id', 'mcp-protocol-version', 'mcp-method', 'mcp-name']);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const toolId = name => /^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(name) && !reservedNames.has(name);
 const fitsToolName = (server, tool) => `jarvis_mcp__${server}__${tool}`.length <= 64;
 const withinHost = (host, domain) => host === domain || host.endsWith(`.${domain}`);
 const invalid = reason => new Error(`Invalid MCP configuration: ${reason}`);
@@ -107,7 +107,7 @@ function endpoint(raw, tools, enabled) {
   // Do not accept URL credentials, interpolation, escaping, fragments, or
   // arbitrary query data. The one public query option is an exact tools selector.
   const match = typeof raw === 'string' && raw.length <= 2048 &&
-    /^https:\/\/([A-Za-z0-9.:[\]-]+)(\/[A-Za-z0-9._~/-]*)?(?:\?tools=([a-z0-9_,]+))?$/.exec(raw);
+    /^https:\/\/([A-Za-z0-9.:[\]-]+)(\/[A-Za-z0-9._~/-]*)?(?:\?tools=([a-z0-9_,-]+))?$/.exec(raw);
   if (!match) throw invalid('expected a credential-free HTTPS endpoint');
   const [, , path = '', selector] = match;
   // An arbitrary opaque endpoint path cannot be classified offline; reject
@@ -121,7 +121,7 @@ function endpoint(raw, tools, enabled) {
   }
   if (selector !== undefined) {
     const selected = selector.split(',');
-    if (new Set(selected).size !== selected.length || selected.some(tool => !toolId(tool) || !fitsToolName('x', tool) ||
+    if (new Set(selected).size !== selected.length || selected.some(tool => !isRemoteToolName(tool) || !fitsToolName('x', tool) ||
         (enabled && !Object.hasOwn(tools, tool)))) throw invalid('expected an exact tools query selector');
   }
   try { return new URL(raw); }
@@ -162,7 +162,7 @@ function normalize(config) {
     }
     if (!object(toolExposure)) throw invalid('expected an exact toolExposure allowlist');
     const tools = Object.entries(toolExposure);
-    if ((enabled && tools.length === 0) || tools.some(([tool, mode]) => !toolId(tool) ||
+    if ((enabled && tools.length === 0) || tools.some(([tool, mode]) => !isRemoteToolName(tool) ||
         !fitsToolName(name, tool) || !['direct', 'deferred'].includes(mode))) throw invalid('expected an exact toolExposure allowlist');
 
     const url = endpoint(rawUrl, toolExposure, enabled);
