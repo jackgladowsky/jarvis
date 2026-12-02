@@ -5,7 +5,7 @@ server:
 
 document:
   head: |
-    <meta name="jarvis-chat-url" content="${JARVIS_CHAT_URL}">
+    <meta name="jarvis-chat-url" content="${JARVIS_CHAT_URL}#chat">
     <link rel="stylesheet" href="/assets/workspace-bar.css">
     <link rel="modulepreload" href="/assets/workspace-bar.js">
     <script type="module" blocking="render" src="/assets/workspace-nav.js"></script>
@@ -48,7 +48,7 @@ pages:
                   <h2>Ask Jarvis</h2>
                   <p>Pick up a conversation, look something up, or put Jarvis to work.</p>
                 </div>
-                <a class="jarvis-launch-action" href="${JARVIS_CHAT_URL}">Open chat <span aria-hidden="true">→</span></a>
+                <a class="jarvis-launch-action" href="${JARVIS_CHAT_URL}#chat">Open chat <span aria-hidden="true">→</span></a>
               </div>
           - type: to-do
             title: Scratchpad
