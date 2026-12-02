@@ -34,7 +34,7 @@ Private configuration, credentials, workspace, and traces live **outside the che
 
 ## Guides
 
-- [Glance dashboard](docs/dashboard.md): the JARVIS home screen, widgets, and how to link it to the private chat.
+- [Dashboard and Chat](docs/dashboard.md): two native views in one workspace, plus the optional legacy Glance installation.
 - [Setup and operation](docs/setup.md): Telegram, host access, MCP, Gmail consent, and migration.
 - [JARVIS ops skill](.agents/skills/jarvis-ops/SKILL.md): check or restart the live user service, verify changes, and manage host maintenance timers.
 - [Trace inspection](docs/traces.md): reconstruct a delivered reply or check session health.

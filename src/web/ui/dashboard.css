@@ -1,0 +1,20 @@
+.home { min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 30%); gap: 20px; align-content: start; padding-bottom: 12px; }
+.home-column { display: grid; gap: 22px; min-width: 0; align-content: start; }
+.home h2 { margin: 0 0 8px 2px; color: var(--muted); font: 12px/1.4 var(--mono); letter-spacing: .075em; text-transform: uppercase; }
+.home-panel { background: var(--surface); border: 1px solid var(--hairline); border-radius: 5px; padding: 16px; }
+.home-panel small { font-size: 11px; color: var(--secondary); }
+.home-launch { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-top: 22px; }
+.home-launch small { color: var(--copper); letter-spacing: .09em; }
+.home-launch h1 { font-size: 25px; font-weight: 500; margin: 8px 0 6px; }
+.home-launch p { font-size: 13px; color: var(--muted); line-height: 1.6; max-width: 44ch; }
+.open-chat { display: inline-flex; align-items: center; gap: 14px; min-height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 5px; font-size: 13px; text-decoration: none; }
+.open-chat:hover, .month-heading button:hover { background: var(--raised); color: var(--copper); }
+.home-session { width: 100%; padding-top: 12px; border-top: 1px solid var(--hairline); }
+#scratchpad { display: block; width: 100%; resize: vertical; min-height: 90px; max-height: 35dvh; margin-bottom: 10px; padding: 8px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--ink); font: 16px/1.5 var(--prose); }
+.home-clock, .month-heading { display: flex; align-items: center; gap: 8px; }
+.home-clock { justify-content: space-between; color: var(--muted); font-size: 14px; }
+.home-clock strong { color: var(--text); font-size: 18px; font-weight: 500; }
+.month-heading { font-size: 13px; margin-bottom: 10px; }.month-heading span { flex: 1; }.month-heading button { min-width: 30px; min-height: 30px; color: var(--muted); font-size: 18px; }
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); align-items: center; text-align: center; font: 12px/2.3 var(--mono); color: var(--muted); }
+.month-grid [aria-current=date] { color: var(--copper); background: var(--raised); border-radius: 4px; }
+@media (max-width: 700px) { .home { grid-template-columns: minmax(0, 1fr); }.home-column { gap: 16px; } }

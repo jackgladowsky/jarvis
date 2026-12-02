@@ -51,6 +51,7 @@ a { color: var(--copper); text-underline-offset: .22em; }
 kbd { border: 1px solid var(--line); background: var(--surface); border-radius: 4px; font: 10px var(--mono); padding: 3px 5px; }
 .quiet { width: 36px; height: 36px; color: var(--muted); }
 @media (hover:hover) { .find-button:hover, .quiet:hover, .copy:hover { background: var(--raised); color: var(--text); } }
+.chat[hidden] { display: none; }
 .chat { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .chat-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px var(--pad); border-bottom: 1px solid var(--hairline); color: var(--muted); }
 .chat-heading h1 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; }

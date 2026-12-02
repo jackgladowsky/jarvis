@@ -15,10 +15,6 @@ if [[ ${1:-} == --rollback && $# == 1 ]]; then
   cp -- "$prior" "$stage/index.html"
 else
   [[ $# == 0 ]] || { echo 'Usage: pnpm web:deploy [--rollback]' >&2; exit 2; }
-  dashboard_url_file=$HOME/.jarvis/dashboard/url
-  if [[ ! -v VITE_JARVIS_DASHBOARD_URL && -f $dashboard_url_file ]]; then
-    export VITE_JARVIS_DASHBOARD_URL="$(<"$dashboard_url_file")"
-  fi
   pnpm exec tsc -p src/web/ui/tsconfig.json
   pnpm exec vite build src/web/ui --base /jarvis/ --outDir "$stage" --emptyOutDir
   node scripts/smoke-web-ui.mjs "$stage"

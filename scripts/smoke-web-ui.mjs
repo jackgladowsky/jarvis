@@ -12,7 +12,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 const profile = await mkdtemp(join(tmpdir(), 'jarvis-ui-check-'));
 const dist = resolve(process.argv[2] || 'dist/web-preview');
 const approval = Promise.withResolvers();
-let decisionPosts = 0;
+const finishReply = Promise.withResolvers();
+let decisionPosts = 0, documentReads = 0, streamOpens = 0, chatPosts = 0;
 const date = new Date().toISOString();
 let messages = [], authenticated = false, subscribers = new Set();
 const row = (text, role, surface = 'web') => ({ id: messages.length + 1, text, role, time: date, surface });
@@ -24,6 +25,7 @@ const app = createServer(async (req, res) => {
   if (!authenticated && req.url.startsWith('/jarvis/api/')) { res.statusCode = 401; return send({}); }
   if (req.url === '/jarvis/api/history') return send({ messages });
   if (req.url === '/jarvis/api/events') {
+    streamOpens++;
     res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write(`event: snapshot\ndata: ${JSON.stringify(messages)}\n\n`);
     subscribers.add(res); res.once('close', () => subscribers.delete(res)); return;
   }
@@ -35,6 +37,7 @@ const app = createServer(async (req, res) => {
     approval.resolve(); return send({ ok: true });
   }
   if (req.url === '/jarvis/api/chat') {
+    chatPosts++;
     let body = ''; for await (const chunk of req) body += chunk;
     const message = row(JSON.parse(body).text, 'user'); messages.push(message);
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
@@ -49,13 +52,14 @@ const app = createServer(async (req, res) => {
     }
     await approval.promise;
     const partial = 'A **formatted reply** with [a source](https://example.com).\n\n```js\nconst tag = "<b>";';
-    res.write(JSON.stringify({ type: 'delta', text: partial }) + '\n'); await delay(950);
+    res.write(JSON.stringify({ type: 'delta', text: partial }) + '\n'); await finishReply.promise;
     const answer = row(partial + '\n```\n\n| Key | Value |\n| --- | --- |\n| Mode | `test` |\n\n- [x] Done\n\n![remote](https://example.com/pixel.png)', 'assistant'); answer.activity = { count: 0, durationMs: 420, tools: [] }; messages.push(answer);
     return res.end(JSON.stringify({ type: 'done', message: answer }) + '\n');
   }
   if (req.url === '/jarvis/api/logout') { authenticated = false; return send({}); }
   const asset = /^\/jarvis\/assets\/([\w-]+\.(js|css|svg))$/.exec(req.url);
   if (req.url !== '/jarvis/' && !asset) { res.writeHead(404).end(); return; }
+  if (!asset) documentReads++;
   const type = asset ? { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }[asset[2]] : 'text/html';
   try { const data = await readFile(join(dist, asset ? `assets/${asset[1]}` : 'index.html'));
     res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'" }).end(data);
@@ -88,15 +92,18 @@ try {
   };
   const size = (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
   await cdp('Runtime.enable'); await size(1280, 800); await shown('Workspace access');
-  const dashboard = process.env.VITE_JARVIS_DASHBOARD_URL;
   const links = await ev("Array.from(document.querySelectorAll('.workspace-nav a'), a => [a.textContent, a.href])");
-  assert.deepEqual(links, dashboard ? [
-    ['Dashboard', new URL('/', dashboard).href], ['Chat', url],
-    ['Planner', new URL('/planner', dashboard).href], ['Operations', new URL('/operations', dashboard).href],
-  ] : [['Chat', url]]);
-  assert.equal(await ev("document.querySelector('.workspace-nav [aria-current=page]').textContent"), 'Chat');
+  assert.deepEqual(links, [['Dashboard', url + '#dashboard'], ['Chat', url + '#chat']]);
+  const select = async name => {
+    await ev(`document.querySelector('.workspace-nav a[href="#${name.toLowerCase()}"]').click()`);
+    await wait(() => ev(`document.querySelector('.workspace-nav [aria-current=page]').textContent === '${name}'`));
+  };
+  assert.equal(await ev("document.querySelector('.home')"), null); // gated even at the default URL
   await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
-  await ev("document.querySelector('form button').click()"); await shown('Start a conversation.');
+  await ev("document.querySelector('form button').click()"); await shown('Ask Jarvis');
+  await ev("document.querySelector('#scratchpad').focus()"); await cdp('Input.insertText', { text: 'Device-local fixture' });
+  await screenshot('desktop-dashboard');
+  await ev("document.querySelector('.open-chat').click()"); await shown('Start a conversation.');
   await ev("document.querySelector('.empty button').click()"); assert.equal(await ev('document.activeElement.tagName'), 'TEXTAREA');
   await wait(() => subscribers.size); await cdp('Input.insertText', { text: 'Let it expire' }); await ev("document.querySelector('.send').click()");
   await shown('Closes automatically'); await wait(() => ev("!document.querySelector('.permission')"));
@@ -104,6 +111,12 @@ try {
   await ev("document.querySelector('textarea').focus()"); await cdp('Input.insertText', { text: 'First message' }); await ev("document.querySelector('.send').click()");
   await shown('Search Gmail?'); await shown('<sample target>'); await ev("Array.from(document.querySelectorAll('.permission button')).find(b => b.textContent === 'Deny').click()");
   await wait(() => ev("document.querySelector('.streaming .code-block pre code')?.textContent === 'const tag = \"<b>\";' && document.querySelector('.streaming strong')?.textContent === 'formatted reply'"));
+  await ev("document.querySelector('.composer textarea').focus()"); await cdp('Input.insertText', { text: 'Unsent draft' });
+  await select('Dashboard'); await shown('Jarvis is responding in Chat');
+  assert.equal(await ev("document.querySelector('#scratchpad').value"), 'Device-local fixture');
+  finishReply.resolve(); await wait(() => ev("document.querySelector('.home-session').innerText.includes('Connected')"));
+  await ev('history.back()'); await shown('formatted reply');
+  assert.equal(await ev("document.querySelector('.composer textarea').value"), 'Unsent draft');
   await wait(() => ev("document.querySelector('.assistant table td code')?.textContent === 'test'"));
   await wait(() => ev("document.querySelector('.code-block .token.keyword')?.textContent === 'const'"));
   assert.equal(await ev("document.querySelector('.task-list-item input')?.checked"), true);
@@ -132,7 +145,13 @@ try {
   await ev("document.querySelector('.find-button').click()"); await shown('Find a message');
   await cdp('Input.insertText', { text: 'Note 3.' }); await wait(() => ev("document.querySelectorAll('.results button').length === 1"));
   await ev("document.querySelector('.results button').click()"); await wait(() => ev("document.activeElement?.textContent.includes('Note 3.') && !document.querySelector('dialog')"));
-  await shown('Latest messages'); await screenshot('mobile-chat'); await ev("document.querySelector('.latest').click()");
+  await shown('Latest messages'); await screenshot('mobile-chat');
+  const position = await ev("document.querySelector('.scroll').scrollTop");
+  await select('Dashboard'); await screenshot('mobile-dashboard');
+  assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
+  await select('Chat'); assert.equal(await ev("document.querySelector('.scroll').scrollTop"), position);
+  assert.deepEqual([documentReads, streamOpens, chatPosts], [1, 1, 2]);
+  await ev("document.querySelector('.latest').click()");
   assert.equal(await ev('document.activeElement.tagName'), 'TEXTAREA');
   assert.equal(await ev("getComputedStyle(document.querySelector('.message')).animationName"), 'none');
   await ev("document.querySelector('[aria-label=\"Sign out\"]').click()"); await shown('Workspace access');
