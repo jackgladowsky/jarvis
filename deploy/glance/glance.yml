@@ -7,7 +7,17 @@ document:
   head: |
     <meta name="jarvis-chat-url" content="${JARVIS_CHAT_URL}">
     <link rel="stylesheet" href="/assets/workspace-bar.css">
-    <script type="module" src="/assets/workspace-nav.js"></script>
+    <link rel="modulepreload" href="/assets/workspace-bar.js">
+    <script type="module" blocking="render" src="/assets/workspace-nav.js"></script>
+    <script>
+      // Start the same read Glance will make, while its widget scripts load.
+      if (typeof pageData !== 'undefined' && pageData.slug) {
+        const link = document.createElement('link');
+        link.rel = 'preload'; link.as = 'fetch'; link.crossOrigin = 'anonymous';
+        link.href = pageData.baseURL + '/api/pages/' + encodeURIComponent(pageData.slug) + '/content/';
+        document.head.append(link);
+      }
+    </script>
 
 branding:
   app-name: JARVIS

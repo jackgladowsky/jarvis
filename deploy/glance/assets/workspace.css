@@ -1,6 +1,10 @@
 .workspace-mast, .extra-pages { box-sizing: border-box; width: 100%; max-width: 1100px; margin: 12px auto 0; padding-inline: 15px; }
 .workspace-mast { position: sticky; top: 0; z-index: 12; }
 .extra-pages { display: flex; flex-wrap: wrap; gap: 16px; }
+/* Ordinary tab navigation, not a new dashboard introduction on each click. */
+.with-workspace-bar .page.content-ready > .page-content,
+.with-workspace-bar .page-column,
+.with-workspace-bar .footer { animation: none; }
 .with-workspace-bar > :is(.header-container, .mobile-navigation, .mobile-navigation-offset) { display: none; }
 @media (max-width: 1190px) {
     .with-workspace-bar .page-columns { flex-direction: column; }
