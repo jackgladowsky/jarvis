@@ -5,6 +5,17 @@ import { Entries, FindMessage, Fold, Icon, Mark, RichText } from './conversation
 import type { Message } from './conversation';
 import './style.css';
 
+// A deployment can link to Glance without granting it the chat origin.
+function dashboardLink(value: string | undefined) {
+  if (!value) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && url.origin !== location.origin && !url.username && !url.password &&
+        url.pathname === '/' && !url.search && !url.hash) return url.href;
+  } catch { /* An invalid URL must not prevent the standalone chat from loading. */ }
+}
+const dashboard = dashboardLink(import.meta.env.VITE_JARVIS_DASHBOARD_URL);
+
 const permissionTitle: Record<string, string> = { create_event: 'Create calendar event?', update_event: 'Move calendar event?', delete_event: 'Delete calendar event?', get_thread: 'Read Gmail thread?', search_threads: 'Search Gmail?', list_events: 'List primary calendar events?', search_events: 'Search primary calendar?' };
 const choiceLabels = { ALLOW_ONCE: 'Allow once', DENY_ONCE: 'Deny', ALLOW_TOOL_ALWAYS: 'Always allow this tool' };
 type Choice = keyof typeof choiceLabels;
@@ -168,7 +179,8 @@ function App() {
 
   const empty = !messages.length && pending === null && !busy;
   return <div className="workspace">
-    <header className="mast"><div className="mast-inner"><div className="brand"><Mark />Jarvis</div><span className="mast-divider" />{view === 'chat' ? <span className="channel"><i className={busy ? 'working' : live ? 'online' : ''} />{busy ? 'Responding' : live ? 'Connected' : 'Connecting'}</span> : <span className="workspace-name">Workspace</span>}
+    <header className="mast"><div className="mast-inner"><div className="brand"><Mark /><span className="brand-label">JARVIS</span></div>
+      <nav className="workspace-nav" aria-label="Workspace">{dashboard && <a href={dashboard}>Dashboard</a>}<span aria-current="page">Chat</span></nav>
       <div className="mast-actions">{view === 'chat' && <button className="find-button" type="button" aria-label="Find a message" onClick={() => setFinding(true)}><Icon name="search" /><span>Find</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>}
         {view === 'chat' && !tailnet && <button className="quiet" type="button" aria-label="Sign out" title="Sign out" disabled={busy} onClick={() => void logout()}><Icon name="logout" /></button>}
       </div></div></header>
@@ -176,7 +188,8 @@ function App() {
       {view === 'loading' ? <p role="status">Connecting…</p> : view === 'locked' ? <form onSubmit={login}><h1>Workspace access</h1><label htmlFor="passcode">Passcode</label><input autoFocus id="passcode" type="password" autoComplete="current-password" required value={passcode} onChange={e => setPasscode(e.target.value)} />
         {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={authBusy || !passcode}>{authBusy ? 'Opening…' : 'Open workspace'}</button></form>
         : <><h1>{view === 'denied' ? 'Owner access only' : 'Connection lost'}</h1><p>{view === 'denied' ? 'Connect with your owner Tailscale account to open this workspace.' : 'Check your connection and try again.'}</p><button className="primary" onClick={connect}>Try again</button></>}
-    </section></main> : <main className="chat" aria-label="Conversation">
+    </section></main> : <main className="chat" aria-labelledby="conversation-title">
+      <div className="chat-heading"><h1 id="conversation-title">Conversation</h1><span className="channel" role="status"><i className={busy ? 'working' : live ? 'online' : ''} />{busy ? 'Responding' : live ? 'Connected' : 'Connecting'}</span></div>
       <div className="scroll" ref={scroll} onScroll={e => { const el = e.currentTarget; pin.current = el.scrollHeight - el.scrollTop - el.clientHeight < 85; setAway(!pin.current); }}>
         {empty ? <section className="empty"><div className="empty-rule" /><h2>Start a conversation.</h2><p>Your private workspace, across your devices.</p><button type="button" onClick={() => composer.current?.focus()}>Write the first message <Icon name="down" /></button></section>
         : <div className="thread" role="log" aria-label="Conversation messages" aria-live="off"><Entries messages={messages} onReply={selectReply} />

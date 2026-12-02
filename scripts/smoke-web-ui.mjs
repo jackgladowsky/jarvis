@@ -77,7 +77,10 @@ try {
   socket.addEventListener('message', ({ data }) => { const m = JSON.parse(data); if (m.id) { pending.get(m.id)(m); pending.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') exceptions.push(m.params.exceptionDetails.text); });
   const cdp = (method, params = {}) => new Promise((ok, no) => { const id = ++seq; pending.set(id, r => r.error ? no(r.error) : ok(r.result)); socket.send(JSON.stringify({ id, method, params })); });
   const ev = async expression => { const r = await cdp('Runtime.evaluate', { expression, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
-  const shown = text => wait(() => ev(`document.body?.innerText.includes(${JSON.stringify(text)})`));
+  const shown = async text => {
+    try { await wait(() => ev(`document.body?.innerText.includes(${JSON.stringify(text)})`)); }
+    catch (cause) { throw Error(`The UI did not display ${JSON.stringify(text)}`, { cause }); }
+  };
   const screenshot = async name => {
     if (!process.env.UI_SCREENSHOT_DIR) return;
     const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
@@ -85,6 +88,9 @@ try {
   };
   const size = (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
   await cdp('Runtime.enable'); await size(1280, 800); await shown('Workspace access');
+  const dashboardUrl = await ev("document.querySelector('.workspace-nav a')?.href ?? null");
+  assert.equal(dashboardUrl, process.env.VITE_JARVIS_DASHBOARD_URL ? new URL(process.env.VITE_JARVIS_DASHBOARD_URL).href : null);
+  assert.equal(await ev("document.querySelector('.workspace-nav [aria-current=page]').textContent"), 'Chat');
   await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
   await ev("document.querySelector('form button').click()"); await shown('Start a conversation.');
   await ev("document.querySelector('.empty button').click()"); assert.equal(await ev('document.activeElement.tagName'), 'TEXTAREA');
@@ -99,7 +105,9 @@ try {
   assert.equal(await ev("document.querySelector('.task-list-item input')?.checked"), true);
   assert.equal(await ev("document.querySelector('.assistant img')"), null);
   await cdp('Browser.grantPermissions', { origin: new URL(url).origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
-  await ev("document.querySelector('button[aria-label=\"Copy code\"]').click()"); await shown('Copied');
+  await cdp('Page.bringToFront');
+  await cdp('Runtime.evaluate', { expression: `document.querySelector('button[aria-label="Copy code"]').click()`, userGesture: true });
+  await wait(() => ev("document.querySelector('button[aria-label=Copied]') !== null"));
   const clipboard = await cdp('Runtime.evaluate', { expression: 'navigator.clipboard.readText()', awaitPromise: true, returnByValue: true });
   assert.equal(clipboard.result.value, 'const tag = "<b>";');
   assert.equal(await ev("document.querySelector('.assistant:last-child details').open"), false);
@@ -110,11 +118,13 @@ try {
     const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); m.activity = { count: 1, durationMs: 1380, tools: [{ name: 'search_memory', status: 'done' }] }; messages.push(m);
     for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(m)}\n\n`);
   }
-  const chatStartsAtMast = () => ev("Math.abs(document.querySelector('.scroll').getBoundingClientRect().top - document.querySelector('.mast').getBoundingClientRect().bottom) < 1");
+  const chatStartsAtHeading = () => ev("Math.abs(document.querySelector('.scroll').getBoundingClientRect().top - document.querySelector('.chat-heading').getBoundingClientRect().bottom) < 1");
   await shown('Note 23.'); await ev("document.querySelector('.thread article:last-child summary').click()"); await shown('Search conversation history');
-  await ev("document.querySelector('.thread article:last-child summary').click()"); assert.equal(await chatStartsAtMast(), true);
-  await size(390, 844, true); assert.equal(await chatStartsAtMast(), true); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await ev("document.querySelector('.thread article:last-child summary').click()"); assert.equal(await chatStartsAtHeading(), true);
+  await size(280, 700, true);
+  assert.equal(await ev("document.querySelector('.mast-actions').getBoundingClientRect().right <= document.querySelector('.mast').getBoundingClientRect().right"), true);
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
+  await size(390, 844, true); assert.equal(await chatStartsAtHeading(), true); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await ev("document.querySelector('.find-button').click()"); await shown('Find a message');
   await cdp('Input.insertText', { text: 'Note 3.' }); await wait(() => ev("document.querySelectorAll('.results button').length === 1"));
   await ev("document.querySelector('.results button').click()"); await wait(() => ev("document.activeElement?.textContent.includes('Note 3.') && !document.querySelector('dialog')"));

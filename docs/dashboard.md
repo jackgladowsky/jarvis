@@ -1,0 +1,56 @@
+# Glance dashboard
+
+Glance is the JARVIS home screen. It owns the dashboard and widgets; the existing JARVIS app owns the conversation, memory, tools, streaming and approvals. The two are linked in navigation, not embedded in an iframe. Keep them on **different HTTPS origins** (different ports are sufficient). In particular, do not serve widgets, third-party extensions, or custom HTML on the tool-bearing chat origin.
+
+The starter configuration in [`deploy/glance/glance.yml`](../deploy/glance/glance.yml) has a chat launcher, a scratchpad saved in each browser (not synced or fed to the assistant), clock and month calendar, plus an Operations page with host CPU load, memory and disk. The month calendar is not connected to Google. The only dashboard data served locally is the layout and host metrics; Glance has no chat history, agent connection, or tool credentials.
+
+## Install alongside the existing owner workspace
+
+Example for Linux x86-64 with user systemd, Node 22.19+ on the unit's PATH, a checkout at `~/jarvis`, and an already configured [exact-owner workspace](setup.md#standalone-owner-workspace). Choose an unused Tailscale HTTPS port (`9443` here) and confirm loopback `18766` is free. Do not change the active chat route on `8443` or enable Funnel.
+
+1. Download and verify the pinned upstream release in a temporary directory:
+
+   ```sh
+   archive=$(mktemp -d)
+   curl -fL https://github.com/glanceapp/glance/releases/download/v0.8.8/glance-linux-amd64.tar.gz -o "$archive/glance.tgz"
+   (cd "$archive" && printf '%s  glance.tgz\n' 396b1ee30337afd5cac8d2e744dd449674d9691156536363096c1b92d96b291b | sha256sum -c - && tar -xzf glance.tgz glance)
+   ```
+
+   Stop if verification fails. For other architectures get the corresponding binary and digest from the [upstream release](https://github.com/glanceapp/glance/releases/tag/v0.8.8).
+
+2. For a **new** installation, from `~/jarvis`:
+
+   ```sh
+   home="$HOME/.jarvis/dashboard"
+   install -d -m 0700 "$home" "$home/assets"
+   install -m 0755 "$archive/glance" "$home/glance"
+   install -m 0600 deploy/glance/glance.yml "$home/glance.yml"
+   install -m 0644 deploy/glance/assets/* src/web/ui/mark.svg "$home/assets/"
+   install -D -m 0644 deploy/glance/jarvis-dashboard.service "$HOME/.config/systemd/user/jarvis-dashboard.service"
+   install -D -m 0644 deploy/glance/jarvis-dashboard-gateway.service "$HOME/.config/systemd/user/jarvis-dashboard-gateway.service"
+   ```
+
+   Create two `0600` files: `$home/dashboard.env` contains `JARVIS_CHAT_URL=https://<your-server>:8443/jarvis/`; `$home/owner.env` contains only `JARVIS_WEB_TAILSCALE_LOGIN=<the same exact login as the chat>`. Do not copy the chat env file or credentials. Put `https://<your-server>:9443/` on a single line in `$home/url` (`0600`); `pnpm web:deploy` reads it for the Dashboard link. For temporary previews set `VITE_JARVIS_DASHBOARD_URL` to that URL when building and running the UI smoke test.
+
+3. Validate and start only the new services:
+
+   ```sh
+   chat_url='https://your-server.your-tailnet.ts.net:8443/jarvis/'
+   (cd "$home" && JARVIS_CHAT_URL="$chat_url" ./glance --config glance.yml config:validate)
+   systemctl --user daemon-reload
+   systemctl --user enable --now jarvis-dashboard-gateway.service
+   curl --fail http://127.0.0.1:18766/api/healthz
+   sudo tailscale serve --bg --https=9443 "unix:${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/jarvis-dashboard/serve.sock"
+   tailscale serve status
+   pnpm web:deploy
+   ```
+
+   Use the actual Tailscale DNS name in `chat_url` above. Check that Serve says **tailnet only**, that the dashboard root and Operations page render on an owner device, and that the chat links work in both directions. `curl` to the gateway socket without an identity header must return `403`. Verify the original chat URL separately; no JARVIS restart is needed.
+
+The gateway trusts the exact identity injected by Tailscale Serve only on its protected Unix socket. It only forwards reads to Glance on loopback and passes no cookies, authorization or identity headers. The loopback listener itself is reachable by local processes. Keep private data out of Glance unless the local access and widget risks are explicitly addressed. Do not expose loopback Glance directly through Serve, LAN or a public proxy.
+
+## Customize and roll back
+
+Edit `~/.jarvis/dashboard/glance.yml` for the installed layout. Validate with `glance --config glance.yml config:validate` from that directory with `JARVIS_CHAT_URL` set before restarting `jarvis-dashboard.service`. Changes to the template in git do not replace your local configuration. Use the [widget catalog](https://github.com/glanceapp/glance/blob/v0.8.8/docs/configuration.md) for layouts and widgets. Future last-run cards or summaries should publish purpose-built read-only data; do not reuse privileged chat endpoints or mount private workspace files into Glance's assets directory.
+
+To take the dashboard offline, run `sudo tailscale serve --https=9443 off`, then `systemctl --user disable --now jarvis-dashboard-gateway.service` and `systemctl --user stop jarvis-dashboard.service`. Remove the link from the next UI build with `VITE_JARVIS_DASHBOARD_URL='' pnpm web:deploy` (move `$home/url` aside if retiring the dashboard). `pnpm web:deploy --rollback` restores the previous chat UI entrypoint. None of this removes data or restarts `jarvis-v1.service`.
