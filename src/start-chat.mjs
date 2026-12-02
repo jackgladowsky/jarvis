@@ -7,7 +7,6 @@ import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { createRecentChatRestore, restoreLimit } from './memory/recent-chat.mjs';
 import { createOwnerNotes } from './memory/owner-notes.mjs';
 import { createSearchMemory } from './memory/search-memory.mjs';
-import { createSkillPaste } from './skills/save-paste.mjs';
 import { createOwnerSkills } from './skills/owner-skills.mjs';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram/telegram-chat.mjs';
@@ -95,7 +94,6 @@ async function main() {
       ask: req => standalone ? approvals.ask(req) : lane.waitForTap(() => buttons.ask(req)) }));
   }
   const skills = process.env.JARVIS_SKILLS === 'off' ? undefined : createOwnerSkills({ dir, ownerId: owner, record });
-  const savePaste = skills && createSkillPaste({ dir, ownerId: owner, record });
   if (skills) tools.push(...skills.tools);
   if (process.env.JARVIS_SEARCH_MEMORY !== 'off') {
     memory = createSearchMemory({ dir, ownerId: owner, sessionId, record,
@@ -116,7 +114,7 @@ async function main() {
     const stop = () => { stopping.abort(); stopped.resolve(); };
     try {
       web = await startWebChat({ dir, owner, botId: historyId, traceDir, lane, limit, settings: primarySettings,
-        primary: { session, trace, record, approvals, savePaste } });
+        primary: { session, trace, record, approvals } });
       memory?.start(historyId);
       process.once('SIGINT', stop); process.once('SIGTERM', stop);
       const runId = randomUUID();
@@ -150,7 +148,7 @@ async function main() {
     }
   } catch { console.error('Private web chat unavailable. Check web settings, the frontend build and listener. Continuing with Telegram.'); }
   const restore = createRecentChatRestore({ root: traceDir, ownerId: owner, session, limit, record });
-  attachOwnerChat(bot, owner, session, { record, lane, savePaste, append: web?.history.append,
+  attachOwnerChat(bot, owner, session, { record, lane, append: web?.history.append,
     restore: web ? web.history.sync('telegram', session, limit, record, restore) : restore });
   attachStartupNotice(bot, owner, session, record, { onSettled: () => web?.markReady(), append: web?.history.append });
   bot.catch(() => console.error('Telegram update failed; message and credentials omitted.'));
