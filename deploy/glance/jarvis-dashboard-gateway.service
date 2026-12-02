@@ -1,0 +1,18 @@
+[Unit]
+Description=JARVIS dashboard exact-owner Tailscale gateway
+Wants=jarvis-dashboard.service
+After=jarvis-dashboard.service
+
+[Service]
+EnvironmentFile=%h/.jarvis/dashboard/owner.env
+WorkingDirectory=%h/jarvis
+RuntimeDirectory=jarvis-dashboard
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/env node src/dashboard/gateway.mjs %t/jarvis-dashboard/serve.sock
+NoNewPrivileges=yes
+UMask=0177
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=default.target
