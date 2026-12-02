@@ -1,16 +1,23 @@
-// Append to Glance's existing desktop and mobile menus. The home card is
-// still an ordinary link if this enhancement is unavailable after an upgrade.
+import { workspaceBar } from './workspace-bar.js';
+
 const chat = document.querySelector('meta[name="jarvis-chat-url"]')?.content;
-if (chat?.startsWith('https://')) {
-    for (const menu of document.querySelectorAll('.desktop-navigation, .mobile-navigation-page-links')) {
-        const item = document.createElement('a');
-        item.className = 'nav-item';
-        item.href = chat;
-        const text = document.createElement('span');
-        text.className = 'nav-item-text';
-        text.textContent = 'Chat';
-        item.append(text);
-        if (menu.firstElementChild) menu.firstElementChild.after(item);
-        else menu.append(item);
+const container = document.querySelector('.body-content');
+const nativeLinks = [...document.querySelectorAll('.desktop-navigation a')];
+if (container && chat?.startsWith('https://')) {
+    const header = document.createElement('header');
+    header.className = 'workspace-mast';
+    const current = nativeLinks.find(link => link.hasAttribute('aria-current'))?.textContent.trim();
+    const bar = workspaceBar({ dashboard: location.origin, chat, current, mark: '/assets/mark.svg' });
+    header.append(bar);
+    container.prepend(header);
+    // Keep any operator-added Glance pages reachable, without changing the main bar.
+    const main = new Set([...bar.querySelectorAll('a')].map(link => link.textContent));
+    const more = nativeLinks.filter(link => !main.has(link.textContent.trim()));
+    if (more.length) {
+        const pages = document.createElement('nav');
+        pages.className = 'extra-pages'; pages.setAttribute('aria-label', 'More dashboard pages');
+        pages.append(...more.map(link => link.cloneNode(true)));
+        header.after(pages);
     }
+    container.classList.add('with-workspace-bar');
 }

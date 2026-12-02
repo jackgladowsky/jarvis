@@ -1,4 +1,12 @@
-.logo img { width: 24px; height: 24px; }
+.workspace-mast, .extra-pages { box-sizing: border-box; width: 100%; max-width: 1100px; margin: 12px auto 0; padding-inline: 15px; }
+.workspace-mast { position: sticky; top: 0; z-index: 12; }
+.extra-pages { display: flex; flex-wrap: wrap; gap: 16px; }
+.with-workspace-bar > :is(.header-container, .mobile-navigation, .mobile-navigation-offset) { display: none; }
+@media (max-width: 1190px) {
+    .with-workspace-bar .page-columns { flex-direction: column; }
+    .with-workspace-bar .page-columns > .page-column { display: block; }
+}
+@media (max-width: 600px) { .workspace-mast, .extra-pages { margin-top: 8px; padding-inline: 8px; } }
 .jarvis-launch { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 1.6rem; padding: 2.15rem var(--widget-content-horizontal-padding); }
 .jarvis-kicker { color: var(--color-primary); font-size: var(--font-size-h6); letter-spacing: .09em; }
 .jarvis-launch h2 { color: var(--color-text-highlight); font-size: 2.5rem; margin: .45rem 0 .25rem; }

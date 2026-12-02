@@ -3,6 +3,9 @@ import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Entries, FindMessage, Fold, Icon, Mark, RichText } from './conversation';
 import type { Message } from './conversation';
+import { workspaceBar } from '../../../deploy/glance/assets/workspace-bar.js';
+import '../../../deploy/glance/assets/workspace-bar.css';
+import mark from './mark.svg?no-inline';
 import './style.css';
 
 // A deployment can link to Glance without granting it the chat origin.
@@ -27,6 +30,14 @@ const request = (name: string, payload?: unknown) => fetch(`./api/${name}`, payl
 async function requireOk(res: Response) {
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Couldn’t reach Jarvis.');
   return res;
+}
+
+function WorkspaceHeader() {
+  const header = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    header.current?.replaceChildren(workspaceBar({ dashboard, chat: new URL('./', location.href).href, current: 'Chat', mark }));
+  }, []);
+  return <header className="workspace-mast" ref={header} />;
 }
 
 function App() {
@@ -179,17 +190,17 @@ function App() {
 
   const empty = !messages.length && pending === null && !busy;
   return <div className="workspace">
-    <header className="mast"><div className="mast-inner"><div className="brand"><Mark /><span className="brand-label">JARVIS</span></div>
-      <nav className="workspace-nav" aria-label="Workspace">{dashboard && <a href={dashboard}>Dashboard</a>}<span aria-current="page">Chat</span></nav>
-      <div className="mast-actions">{view === 'chat' && <button className="find-button" type="button" aria-label="Find a message" onClick={() => setFinding(true)}><Icon name="search" /><span>Find</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>}
-        {view === 'chat' && !tailnet && <button className="quiet" type="button" aria-label="Sign out" title="Sign out" disabled={busy} onClick={() => void logout()}><Icon name="logout" /></button>}
-      </div></div></header>
+    <WorkspaceHeader />
     {view !== 'chat' ? <main className="gate"><section className="gate-inner"><Fold />
       {view === 'loading' ? <p role="status">Connecting…</p> : view === 'locked' ? <form onSubmit={login}><h1>Workspace access</h1><label htmlFor="passcode">Passcode</label><input autoFocus id="passcode" type="password" autoComplete="current-password" required value={passcode} onChange={e => setPasscode(e.target.value)} />
         {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={authBusy || !passcode}>{authBusy ? 'Opening…' : 'Open workspace'}</button></form>
         : <><h1>{view === 'denied' ? 'Owner access only' : 'Connection lost'}</h1><p>{view === 'denied' ? 'Connect with your owner Tailscale account to open this workspace.' : 'Check your connection and try again.'}</p><button className="primary" onClick={connect}>Try again</button></>}
     </section></main> : <main className="chat" aria-labelledby="conversation-title">
-      <div className="chat-heading"><h1 id="conversation-title">Conversation</h1><span className="channel" role="status"><i className={busy ? 'working' : live ? 'online' : ''} />{busy ? 'Responding' : live ? 'Connected' : 'Connecting'}</span></div>
+      <div className="chat-heading"><h1 id="conversation-title">Conversation</h1>
+        <div className="conversation-actions"><span className="channel" role="status"><i className={busy ? 'working' : live ? 'online' : ''} />{busy ? 'Responding' : live ? 'Connected' : 'Connecting'}</span>
+          <button className="find-button" type="button" aria-label="Find a message" onClick={() => setFinding(true)}><Icon name="search" /><span>Find</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
+          {!tailnet && <button className="quiet" type="button" aria-label="Sign out" title="Sign out" disabled={busy} onClick={() => void logout()}><Icon name="logout" /></button>}
+        </div></div>
       <div className="scroll" ref={scroll} onScroll={e => { const el = e.currentTarget; pin.current = el.scrollHeight - el.scrollTop - el.clientHeight < 85; setAway(!pin.current); }}>
         {empty ? <section className="empty"><div className="empty-rule" /><h2>Start a conversation.</h2><p>Your private workspace, across your devices.</p><button type="button" onClick={() => composer.current?.focus()}>Write the first message <Icon name="down" /></button></section>
         : <div className="thread" role="log" aria-label="Conversation messages" aria-live="off"><Entries messages={messages} onReply={selectReply} />

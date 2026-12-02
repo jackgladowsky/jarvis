@@ -6,6 +6,7 @@ server:
 document:
   head: |
     <meta name="jarvis-chat-url" content="${JARVIS_CHAT_URL}">
+    <link rel="stylesheet" href="/assets/workspace-bar.css">
     <script type="module" src="/assets/workspace-nav.js"></script>
 
 branding:
@@ -47,6 +48,19 @@ pages:
           - type: clock
             title: Local time
             hour-format: 12h
+          - type: calendar
+            first-day-of-week: monday
+
+  - name: Planner
+    width: slim
+    columns:
+      - size: full
+        widgets:
+          - type: to-do
+            title: Scratchpad
+            id: jarvis-scratchpad
+      - size: small
+        widgets:
           - type: calendar
             first-day-of-week: monday
 

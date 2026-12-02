@@ -2,7 +2,7 @@
 
 Glance is the JARVIS home screen. It owns the dashboard and widgets; the existing JARVIS app owns the conversation, memory, tools, streaming and approvals. The two are linked in navigation, not embedded in an iframe. Keep them on **different HTTPS origins** (different ports are sufficient). In particular, do not serve widgets, third-party extensions, or custom HTML on the tool-bearing chat origin.
 
-The starter configuration in [`deploy/glance/glance.yml`](../deploy/glance/glance.yml) has a chat launcher, a scratchpad saved in each browser (not synced or fed to the assistant), clock and month calendar, plus an Operations page with host CPU load, memory and disk. The month calendar is not connected to Google. The only dashboard data served locally is the layout and host metrics; Glance has no chat history, agent connection, or tool credentials.
+The starter configuration in [`deploy/glance/glance.yml`](../deploy/glance/glance.yml) has a chat launcher, a scratchpad saved in each browser (not synced or fed to the assistant), clock and month calendar, plus an Operations page with host CPU load, memory and disk. Planner groups the month calendar and the same browser-local scratchpad. The month calendar is not connected to Google. The only dashboard data served locally is the layout and host metrics; Glance has no chat history, agent connection, or tool credentials.
 
 ## Install alongside the existing owner workspace
 
@@ -50,6 +50,8 @@ Example for Linux x86-64 with user systemd, Node 22.19+ on the unit's PATH, a ch
 The gateway trusts the exact identity injected by Tailscale Serve only on its protected Unix socket. It only forwards reads to Glance on loopback and passes no cookies, authorization or identity headers. The loopback listener itself is reachable by local processes. Keep private data out of Glance unless the local access and widget risks are explicitly addressed. Do not expose loopback Glance directly through Serve, LAN or a public proxy.
 
 ## Customize and roll back
+
+Dashboard, Chat, Planner and Operations use one top bar at all screen sizes. Its destinations and styles live in `deploy/glance/assets/workspace-bar.{js,css}`. For bar changes, install the updated Glance assets into `$home/assets` and run `pnpm web:deploy` to bundle the same code on the chat origin. Keep the corresponding page slugs in `glance.yml`. Extra local Glance pages appear in a secondary dashboard menu.
 
 Edit `~/.jarvis/dashboard/glance.yml` for the installed layout. Validate with `glance --config glance.yml config:validate` from that directory with `JARVIS_CHAT_URL` set before restarting `jarvis-dashboard.service`. Changes to the template in git do not replace your local configuration. Use the [widget catalog](https://github.com/glanceapp/glance/blob/v0.8.8/docs/configuration.md) for layouts and widgets. Future last-run cards or summaries should publish purpose-built read-only data; do not reuse privileged chat endpoints or mount private workspace files into Glance's assets directory.
 

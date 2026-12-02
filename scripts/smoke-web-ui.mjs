@@ -88,8 +88,12 @@ try {
   };
   const size = (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
   await cdp('Runtime.enable'); await size(1280, 800); await shown('Workspace access');
-  const dashboardUrl = await ev("document.querySelector('.workspace-nav a')?.href ?? null");
-  assert.equal(dashboardUrl, process.env.VITE_JARVIS_DASHBOARD_URL ? new URL(process.env.VITE_JARVIS_DASHBOARD_URL).href : null);
+  const dashboard = process.env.VITE_JARVIS_DASHBOARD_URL;
+  const links = await ev("Array.from(document.querySelectorAll('.workspace-nav a'), a => [a.textContent, a.href])");
+  assert.deepEqual(links, dashboard ? [
+    ['Dashboard', new URL('/', dashboard).href], ['Chat', url],
+    ['Planner', new URL('/planner', dashboard).href], ['Operations', new URL('/operations', dashboard).href],
+  ] : [['Chat', url]]);
   assert.equal(await ev("document.querySelector('.workspace-nav [aria-current=page]').textContent"), 'Chat');
   await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
   await ev("document.querySelector('form button').click()"); await shown('Start a conversation.');
@@ -122,7 +126,7 @@ try {
   await shown('Note 23.'); await ev("document.querySelector('.thread article:last-child summary').click()"); await shown('Search conversation history');
   await ev("document.querySelector('.thread article:last-child summary').click()"); assert.equal(await chatStartsAtHeading(), true);
   await size(280, 700, true);
-  assert.equal(await ev("document.querySelector('.mast-actions').getBoundingClientRect().right <= document.querySelector('.mast').getBoundingClientRect().right"), true);
+  assert.equal(await ev("document.querySelector('.workspace-nav a:last-child').getBoundingClientRect().right <= document.querySelector('.workspace-nav').getBoundingClientRect().right"), true);
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
   await size(390, 844, true); assert.equal(await chatStartsAtHeading(), true); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await ev("document.querySelector('.find-button').click()"); await shown('Find a message');
