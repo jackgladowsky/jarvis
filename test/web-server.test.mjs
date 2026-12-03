@@ -24,7 +24,7 @@ test('owner login, CSRF protection, private history, streaming, busy response an
   const seen = [];
   let isReady = false, notify;
   const server = await createWebServer({ origin, passcode, dist, ready: () => isReady,
-    feeds: () => ({ items: [], missing: [] }), system: () => ({ fixture: true }),
+    feeds: () => ({ items: [], missing: [] }), system: () => ({ fixture: true }), codexUsage: () => ({ windows: [] }),
     history: () => [{ text: 'owner-only message' }], subscribe(fn) { notify = fn; return () => { notify = undefined; }; }, async run(text, emit) {
       seen.push(text);
       if (text === 'busy') return false;
@@ -45,7 +45,7 @@ test('owner login, CSRF protection, private history, streaming, busy response an
   assert.match(shell.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal((await api('history')).status, 401);
   assert.equal((await api('events')).status, 401);
-  for (const name of ['feeds', 'system']) assert.equal((await api(name)).status, 401);
+  for (const name of ['feeds', 'system', 'codex-usage']) assert.equal((await api(name)).status, 401);
   assert.equal((await post('chat', { text: 'unsigned' })).status, 401);
   assert.equal((await post('login', { passcode }, { origin: 'https://other.example' })).status, 403);
   assert.equal((await post('login', { passcode }, { 'sec-fetch-site': 'same-site' })).status, 403);
@@ -57,7 +57,7 @@ test('owner login, CSRF protection, private history, streaming, busy response an
   assert.ok(!setCookie.includes(passcode));
   const headers = { cookie: setCookie.split(';')[0] };
   assert.equal((await api('history', { headers: { ...headers, 'sec-fetch-site': 'cross-site' } })).status, 403);
-  for (const name of ['feeds', 'system']) {
+  for (const name of ['feeds', 'system', 'codex-usage']) {
     assert.equal((await api(name, { headers: { ...headers, 'sec-fetch-site': 'cross-site' } })).status, 403);
     assert.equal((await api(name, { headers })).status, 200);
   }

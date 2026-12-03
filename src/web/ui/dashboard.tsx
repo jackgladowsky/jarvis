@@ -1,6 +1,6 @@
 import { memo, useEffect, useState, type ReactNode } from 'react';
 
-import { Feeds, SystemCard } from './widgets';
+import { CodexCard, Feeds, SystemCard } from './widgets';
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 const month = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
@@ -20,6 +20,7 @@ function Today() {
   const days = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
   return <aside className="home-column">
     <section><h2>Local time</h2><div className="home-panel home-clock"><span>{weekday.format(now)}</span><strong>{time.format(now)}</strong></div></section>
+    <CodexCard />
     <SystemCard />
     <section><h2>Calendar</h2><div className="home-panel">
       <div className="month-heading"><span aria-live="polite">{month.format(start)}</span><button aria-label="Previous month" onClick={() => setOffset(n => n - 1)}>‹</button><button aria-label="Next month" onClick={() => setOffset(n => n + 1)}>›</button></div>

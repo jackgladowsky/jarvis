@@ -8,6 +8,12 @@ The private `/jarvis/` URL opens the native Dashboard. Dashboard and Chat (`#cha
 
 System shows host one-minute load average against available cores (not CPU utilization), RAM, and used/total disk capacity for the three configured Linux mount points. An absent mount reads **Not mounted**, not the parent filesystem’s usage. Visible dashboards poll system stats every 15 seconds. These cards need the updated HTTP backend: coordinate an idle restart before publishing this UI.
 
+### Codex usage
+
+The owner-only Codex card refreshes every five minutes while visible. Like [Codex Usage](https://github.com/jackgladowsky/codex-usage), it reads the signed-in Codex CLI’s `account/rateLimits/read` and `account/usage/read` over app-server stdio. It shows remaining percentage and reset time per reported subscription window, plus lifetime account tokens if supported. The service account needs a ChatGPT login in a compatible `codex` CLI on its PATH (or set `JARVIS_CODEX_BIN` to its absolute path). A Pi login alone is not a Codex CLI login. No credentials, account identifiers, raw RPC responses, or CLI diagnostics are returned to the browser.
+
+The separate seven-day estimate counts SDK-reported Codex tokens from JARVIS traces on this host, including compressed sessions. It is not account-wide, a cost estimate, or a conversion from tokens to quota. It works without the CLI. If limits aren't available, the card links to the account usage page instead of guessing. Concurrent reads share a five-minute in-memory cache; the widget starts no model turns.
+
 ## Optional legacy Glance dashboard
 
 The previous Glance installation can remain on its original URL for existing widgets and data; it is not needed to run the native workspace. It uses ordinary navigation to reach JARVIS, not an iframe. Keep them on **different HTTPS origins** (different ports are sufficient). In particular, do not serve widgets, third-party extensions, or custom HTML on the tool-bearing chat origin.

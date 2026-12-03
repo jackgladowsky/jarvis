@@ -52,6 +52,21 @@ const gib = (n: number) => (n / 2**30).toFixed(1);
 function Metric({ label, value, fraction }: { label: string; value: string; fraction?: number }) {
   return <div className="metric"><div><span>{label}</span><small>{value}</small></div>{fraction !== undefined && <progress aria-label={label} max={1} value={Math.max(0, Math.min(1, fraction))} />}</div>;
 }
+type CodexUsage = { windows: { minutes: number | null; left: number; resetsAt: number | null }[];
+  accountTokens: number | null; recent: { tokens: number; partial: boolean } | null; checkedAt: number };
+const tokens = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+const windowLabel = (m: number | null) => m === 10080 ? 'Weekly' : m === 1440 ? 'Daily' : !m ? 'Allowance' : m % 60 ? `${m}-minute` : `${m / 60}-hour`;
+export function CodexCard() {
+  const { data, failed } = useCard<CodexUsage>('codex-usage', 5 * 60_000);
+  return <section><h2>Codex usage</h2><div className="home-panel system-card">{!data ? (failed ? 'Usage unavailable' : 'Loading…') : <>
+    {data.windows.map((w, i) => <div key={i}><Metric label={windowLabel(w.minutes)} fraction={w.left / 100}
+      value={`${w.left > 0 && w.left < 1 ? '<1' : w.left > 99 && w.left < 100 ? '>99' : Math.round(w.left)}% left`} />
+      {w.resetsAt !== null && <small>Resets {new Date(w.resetsAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>}</div>)}
+    {!data.windows.length && <small>Quota unavailable · <a href="https://chatgpt.com/codex/settings/usage" target="_blank" rel="noreferrer noopener">Check account usage</a></small>}
+    {data.accountTokens !== null && <Metric label="Account tokens · lifetime" value={tokens.format(data.accountTokens)} />}
+    <Metric label="JARVIS tokens · last 7 days" value={data.recent ? `≈${tokens.format(data.recent.tokens)}${data.recent.partial ? ' (partial)' : ''}` : 'Unavailable'} />
+  </>}</div></section>;
+}
 function capacity({ used, total }: Capacity) { return { value: `${gib(used)} / ${gib(total)} GiB`, fraction: used / total }; }
 export function SystemCard() {
   const { data, failed } = useCard<SystemData>('system', 15_000);
