@@ -46,6 +46,19 @@ export function Feeds({ onAsk, remaining }: { onAsk: (url: string) => void; rema
     </>}
   </div></section>;
 }
+type Youtube = { status: 'disconnected' | 'ok' | 'partial' | 'unavailable'; items: { id: string; title: string; channel: string; reason: string }[] };
+export function YoutubeCard() {
+  const { data, failed, refreshing, refresh } = useCard<Youtube>('youtube', 15 * 60_000);
+  return <section><div className="feed-heading"><h2>YouTube · For you</h2>
+    {data && data.status !== 'disconnected' && <button type="button" disabled={refreshing} onClick={refresh}>{refreshing ? 'Loading…' : 'Show me different videos'}</button>}
+  </div><div className="home-panel feeds" aria-busy={refreshing}>
+    {!data ? (failed ? 'YouTube unavailable' : 'Loading…') : data.status === 'disconnected' ?
+      <details><summary>Connect YouTube</summary><p>Use the one-time YouTube setup in the dashboard guide, then reload. It requests read-only access to subscriptions and likes, not browser cookies.</p><code>node src/google-consent.mjs youtube</code></details> : <>
+        {data.items.map(v => <article key={v.id}><div><a className="headline" href={'https://www.youtube.com/watch?v=' + encodeURIComponent(v.id)} target="_blank" rel="noreferrer noopener">{v.title}</a><small>{v.channel} · {v.reason}</small></div></article>)}
+        {data.status === 'unavailable' ? <small>YouTube couldn’t refresh. Check the connection or try again later.</small> : data.status === 'partial' ? <small>Some recommendations are unavailable.</small> : data.items.length === 0 && <small>No picks yet. Subscribe to channels or like videos on YouTube, then try again.</small>}
+    </>}
+  </div></section>;
+}
 type Capacity = { used: number; total: number };
 type SystemData = { cpu: { load: number; cores: number }; ram: Capacity; disks: ({ path: string } & ({ state: 'mounted' } & Capacity | { state: 'not-mounted' | 'unavailable' }))[] };
 const gib = (n: number) => (n / 2**30).toFixed(1);

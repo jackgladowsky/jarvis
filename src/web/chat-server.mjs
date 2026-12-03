@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { createCodexUsage } from '../dashboard/codex-usage.mjs';
 import {previewShell,previewPolicy} from '../tasks/preview.mjs';
+import { createYoutube } from '../dashboard/youtube.mjs';
 import { createFeeds } from '../dashboard/feeds.mjs';
 import { systemStats } from '../dashboard/system.mjs';
 
@@ -44,7 +45,7 @@ async function json(req) {
   catch { throw new BadRequest('Invalid JSON.'); }
 }
 
-export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, approvals, preview, run, ready = () => true, feeds = createFeeds(), system = systemStats, codexUsage = createCodexUsage() }) {
+export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, approvals, preview, run, ready = () => true, feeds = createFeeds(), system = systemStats, codexUsage = createCodexUsage(), youtube = createYoutube() }) {
   if (approvals && !tailscaleLogin) throw new Error('Owner approvals require exact Tailscale authentication');
   const indexPath = join(dist, 'index.html');
   const secret = tailscaleLogin ? undefined : digest(passcode);
@@ -119,6 +120,7 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
       return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(previewShell(html));
     }
     if ((method === 'GET' || method === 'POST') && url === `${api}feeds`) return send(res, 200, await feeds(method === 'POST'));
+    if ((method === 'GET' || method === 'POST') && url === `${api}youtube`) return send(res, 200, await youtube(method === 'POST'));
     if (method === 'GET' && url === `${api}codex-usage`) return send(res, 200, await codexUsage());
     if (method === 'GET' && url === `${api}system`) return send(res, 200, await system());
     if (!tailscaleLogin && method === 'POST' && url === `${api}logout`) {

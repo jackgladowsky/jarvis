@@ -47,7 +47,7 @@ async function privateJson(dir, name, uid) {
   } finally { await file.close(); }
 }
 
-async function loadAuth(dir, clientDir, scope) {
+export async function loadAuth(dir, clientDir, scope) {
   const uid = process.geteuid();
   for (const path of new Set([dir, clientDir])) {
     const stat = await lstat(path);

@@ -24,6 +24,7 @@ const app = createServer(async (req, res) => {
   if (req.url === '/jarvis/api/login') { authenticated = true; return send({ ok: true }); }
   if (!authenticated && req.url.startsWith('/jarvis/api/')) { res.statusCode = 401; return send({}); }
   if (req.url === '/jarvis/api/history') return send({ messages });
+  if (req.url === '/jarvis/api/youtube') return send({ status:'ok', items:[{ id:'a1234567890', title:req.method === 'POST' ? 'Different video' : 'Fixture video', channel:'Sample', reason:'From your subscriptions' }] });
   if (req.url === '/jarvis/api/feeds') return send({ items: [{ source: 'Hacker News', title: req.method === 'POST' ? 'Refreshed fixture article' : 'Fixture article', url: 'https://example.test/story', time: Date.now() }], missing: [] });
   if (req.url === '/jarvis/api/codex-usage') return send({ windows:[{ minutes:300, left:73, resetsAt:null }], accountTokens:null, recent:{ tokens:42000, partial:false }, checkedAt:Date.now() });
   if (req.url === '/jarvis/api/system') return send({ cpu:{ load:1, cores:4 }, ram:{ used:2**30, total:4*2**30 }, disks:[{ path:'/mnt/storage', state:'not-mounted' }] });
@@ -109,6 +110,7 @@ try {
   await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
   await ev("document.querySelector('form button').click()"); await wait(() => ev("!!document.querySelector('.home #scratchpad')"));
   await ev("document.querySelector('#scratchpad').focus()"); await cdp('Input.insertText', { text: 'Device-local fixture' });
+  await shown('Fixture video'); await ev(`Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Show me different videos').click()`); await shown('Different video');
   await shown('Hacker News'); await shown('Not mounted'); await shown('73% left'); await shown('JARVIS tokens · last 7 days');
   await ev(`document.querySelector('button[aria-label="Refresh feeds"]').click()`); await shown('Refreshed fixture article');
   const widthOf = selector => ev(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().width`);

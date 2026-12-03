@@ -2,6 +2,8 @@ import { gmailEndpoint, gmailOperations } from './gmail-operations.mjs';
 
 // Only local policy selects credentials, scope, destination and callable RPCs.
 const localTime = { maxLength: 35, pattern: /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)?$/ };
+// Dashboard REST client only: never register as an MCP adapter or chat tool.
+export const youtubeProfile = { id: 'youtube', label: 'YouTube', scope: 'https://www.googleapis.com/auth/youtube.readonly' };
 export const googleProfiles = [
   { id: 'gmail', label: 'Gmail', evidence: 'mailbox', endpoint: gmailEndpoint, scope: 'https://www.googleapis.com/auth/gmail.readonly', operations: gmailOperations },
   { id: 'calendar', label: 'Google Calendar', evidence: 'calendar', endpoint: 'https://calendarmcp.googleapis.com/mcp/v1',

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { OAuth2Client } from 'google-auth-library';
 
-import { googleProfiles } from './mcp/google-profiles.mjs';
+import { googleProfiles, youtubeProfile } from './mcp/google-profiles.mjs';
 const gmail = googleProfiles.find(p => p.id === 'gmail');
 export const scope = gmail.scope;
 const redirect = 'http://127.0.0.1:18764/oauth/callback';
@@ -55,7 +55,7 @@ export async function startConsent({ oauth, save, profile = gmail, port = 18764,
 }
 
 export async function main(id) {
-  const profile = googleProfiles.find(p => (p.store ?? p.id) === id);
+  const profile = [...googleProfiles, youtubeProfile].find(p => (p.store ?? p.id) === id);
   if (!profile) throw new Error('Unknown Google profile');
   if (!process.stdout.isTTY) throw new Error('Interactive terminal required');
   process.umask(0o077);
@@ -88,5 +88,5 @@ export async function main(id) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { process.exitCode = await main(process.argv[2]); }
-  catch { console.error('Usage: node src/google-consent.mjs gmail|calendar|calendar-write. Check the private client file, terminal, and local port.'); process.exitCode = 1; }
+  catch { console.error('Usage: node src/google-consent.mjs gmail|calendar|calendar-write|youtube. Check the private client file, terminal, and local port.'); process.exitCode = 1; }
 }

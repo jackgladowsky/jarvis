@@ -8,6 +8,18 @@ The private `/jarvis/` URL opens the native Dashboard. Dashboard and Chat (`#cha
 
 System shows host one-minute load average against available cores (not CPU utilization), RAM, and used/total disk capacity for the three configured Linux mount points. An absent mount reads **Not mounted**, not the parent filesystem’s usage. Visible dashboards poll system stats every 15 seconds. These cards need the updated HTTP backend: coordinate an idle restart before publishing this UI.
 
+### YouTube · For you
+
+Up to three recent public uploads from a sample of subscribed channels and two discoveries from other channels, based on a tag or category from a liked video. The reason names the liked video. Picks stay in server memory across page reloads until **Show me different videos**, a service restart, or a grant change. A reshuffle prefers videos not in the previous batch and reuses its pool for an hour to limit API quota. Small libraries or unavailable API results can yield fewer than five. This isn't YouTube Home: no browser extension, watch history, cookies, embeds or model calls. Likes and subscriptions stay out of chat and traces.
+
+**Connect once:** enable **YouTube Data API v3** in your Google Cloud project. Under OAuth Data Access allow only `https://www.googleapis.com/auth/youtube.readonly` for this client (add your Google account as a test user if needed). Configure a web OAuth client with the exact redirect `http://127.0.0.1:18764/oauth/callback`. On the host, place its web client JSON at `~/.jarvis/youtube/client.json` (file `0600`, directory `0700`). Don't copy Gmail or Calendar grants. From the computer with your browser:
+
+```sh
+ssh -t -o ExitOnForwardFailure=yes -L 127.0.0.1:18764:127.0.0.1:18764 jack@jacks-server '~/.local/share/pi-node/current/bin/node ~/jarvis/src/google-consent.mjs youtube'
+```
+
+Open the printed Google URL, approve the read-only scope and reload Dashboard. The loopback helper validates the scope and stores only the refresh grant in `~/.jarvis/youtube/grant.json`; it refuses to overwrite a grant. To disconnect locally, move that file outside the YouTube directory. To revoke Google's grant too, use your Google Account connections settings. No deployment step should request or print the owner's credentials.
+
 ### Codex usage
 
 The owner-only Codex card refreshes every five minutes while visible. Like [Codex Usage](https://github.com/jackgladowsky/codex-usage), it reads the signed-in Codex CLI’s `account/rateLimits/read` and `account/usage/read` over app-server stdio. It shows remaining percentage and reset time per reported subscription window, plus lifetime account tokens if supported. The service account needs a ChatGPT login in a compatible `codex` CLI on its PATH (or set `JARVIS_CODEX_BIN` to its absolute path). A Pi login alone is not a Codex CLI login. No credentials, account identifiers, raw RPC responses, or CLI diagnostics are returned to the browser.

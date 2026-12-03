@@ -1,6 +1,6 @@
 import { memo, useEffect, useState, type ReactNode } from 'react';
 
-import { CodexCard, Feeds, SystemCard } from './widgets';
+import { CodexCard, Feeds, SystemCard, YoutubeCard } from './widgets';
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 const month = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
@@ -52,6 +52,7 @@ export const Dashboard = memo(function Dashboard({ busy, approvals, children, on
       {children}
     </section>
     <Feeds onAsk={onAsk} remaining={remaining} />
+    <YoutubeCard />
     <Scratchpad />
   </div><Today /></main>;
 });
