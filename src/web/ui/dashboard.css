@@ -14,4 +14,13 @@
 .month-heading { font-size: 13px; margin-bottom: 10px; }.month-heading span { flex: 1; }.month-heading button { min-width: 30px; min-height: 30px; color: var(--muted); font-size: 18px; }
 .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); align-items: center; text-align: center; font: 12px/2.3 var(--mono); color: var(--muted); }
 .month-grid [aria-current=date] { color: var(--copper); background: var(--raised); border-radius: 4px; }
+.feeds, .system-card { font-size: 13px; }
+.feeds article { display: flex; align-items: center; gap: 10px; padding-block: 10px; }
+.feeds article + article { border-top: 1px solid var(--hairline); }
+.feeds article > div { flex: 1; min-width: 0; }
+.feeds .headline { font: 15px/1.45 var(--prose); color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.feeds .headline:hover { color: var(--copper); text-decoration: underline; }
+.feeds small { display: block; margin-top: 3px; }.feeds button { color: var(--copper); font-size: 11px; padding: 6px; }.feeds button:disabled { color: var(--secondary); }
+.system-card { display: grid; gap: 12px; }.metric > div { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.metric progress { display: block; width: 100%; height: 4px; margin-top: 5px; accent-color: var(--copper); }
 @media (max-width: 700px) { .home { grid-template-columns: minmax(0, 1fr); }.home-column { gap: 16px; } }

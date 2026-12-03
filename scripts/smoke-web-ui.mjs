@@ -24,6 +24,8 @@ const app = createServer(async (req, res) => {
   if (req.url === '/jarvis/api/login') { authenticated = true; return send({ ok: true }); }
   if (!authenticated && req.url.startsWith('/jarvis/api/')) { res.statusCode = 401; return send({}); }
   if (req.url === '/jarvis/api/history') return send({ messages });
+  if (req.url === '/jarvis/api/feeds') return send({ items: [{ source: 'Hacker News', title: 'Fixture article', url: 'https://example.test/story', time: Date.now() }], missing: [] });
+  if (req.url === '/jarvis/api/system') return send({ cpu:{ load:1, cores:4 }, ram:{ used:2**30, total:4*2**30 }, disks:[{ path:'/mnt/storage', state:'not-mounted' }] });
   if (req.url === '/jarvis/api/events') {
     streamOpens++;
     res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write(`event: snapshot\ndata: ${JSON.stringify(messages)}\n\n`);
@@ -102,10 +104,13 @@ try {
   await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
   await ev("document.querySelector('form button').click()"); await wait(() => ev("!!document.querySelector('.home #scratchpad')"));
   await ev("document.querySelector('#scratchpad').focus()"); await cdp('Input.insertText', { text: 'Device-local fixture' });
-  await screenshot('desktop-dashboard');
+  await shown('Hacker News'); await shown('Not mounted'); await screenshot('desktop-dashboard');
+  await ev("document.querySelector('.feeds button').click()"); await wait(() => ev("location.hash === '#chat' && document.querySelector('.chat textarea').value.endsWith('https://example.test/story')"));
+  assert.equal(chatPosts, 0); await select('Dashboard');
   await wait(() => subscribers.size); await ev("document.querySelector('.home .composer textarea').focus()");
+  await ev("document.querySelector('.home .composer textarea').select()");
   await cdp('Input.insertText', { text: 'Let it expire' });
-  assert.equal(chatPosts, 0); assert.equal(await ev('location.hash'), '');
+  assert.equal(chatPosts, 0); assert.equal(await ev('location.hash'), '#dashboard');
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await shown('Let it expire'); assert.equal(await ev('location.hash'), '#chat'); assert.equal(chatPosts, 1);

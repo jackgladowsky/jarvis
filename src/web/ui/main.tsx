@@ -192,6 +192,11 @@ function App() {
 
   const empty = !messages.length && pending === null && !busy;
   const replyPreview = target && <div className="reply-preview"><span>Reply to {target.role === 'user' ? 'you' : 'Jarvis'} · {target.text.slice(0, 120)}</span><button aria-label="Cancel reply" onClick={() => setTarget(null)}><Icon name="close" /></button></div>;
+  const feedPrefix = draft ? `${draft}\n\n` : 'Summarize this article: ';
+  function askAbout(url: string) {
+    if (feedPrefix.length + url.length > 4000) return;
+    setDraft(feedPrefix + url); location.hash = 'chat';
+  }
   const composerProps = { draft, busy, onChange: setDraft, onSubmit: send };
   return <div className="workspace">
     <WorkspaceHeader page={page} />
@@ -200,7 +205,7 @@ function App() {
         {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={authBusy || !passcode}>{authBusy ? 'Opening…' : 'Open workspace'}</button></form>
         : <><h1>{view === 'denied' ? 'Owner access only' : 'Connection lost'}</h1><p>{view === 'denied' ? 'Connect with your owner Tailscale account to open this workspace.' : 'Check your connection and try again.'}</p><button className="primary" onClick={connect}>Try again</button></>}
     </section></main> : <>
-      {page === 'dashboard' && <Dashboard busy={busy} approvals={cards.length}>
+      {page === 'dashboard' && <Dashboard busy={busy} approvals={cards.length} onAsk={askAbout} remaining={4000 - feedPrefix.length}>
         {replyPreview}<Composer {...composerProps} />
       </Dashboard>}
       <main hidden={page !== 'chat'} className="chat" aria-labelledby="conversation-title">

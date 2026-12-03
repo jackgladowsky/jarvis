@@ -2,6 +2,12 @@
 
 The private `/jarvis/` URL opens the native Dashboard. Dashboard and Chat (`#chat`) are views in one React app: switching uses browser history without reloading the document, restarting streams, or clearing the chat draft. The dashboard message box shares Chat’s draft and reply target. Submitting sends once and opens Chat without reloading. The clock, calendar and scratchpad require no Glance server. Its scratchpad is a device-local note on the JARVIS origin; it does not read the old Glance scratchpad or send notes to the model. Both views use the existing owner workspace access checks. Deploy and roll back with the [UI-only procedure](setup.md#host-private-web-chat).
 
+### Feeds and System
+
+`GET /jarvis/api/feeds` and `GET /jarvis/api/system` use the same authenticated read boundary as history. Feeds is a five-story mix from Hacker News, Ars Technica, selfh.st and GamingOnLinux. Only fixed RSS endpoints are fetched, on demand, with a 10-minute server cache (one-minute retry on partial failure). Story links open externally; **Ask Jarvis** inserts the URL in the draft, never sends or fetches the article. Source configuration is in `src/dashboard/feeds.mjs`.
+
+System shows host one-minute load average against available cores (not CPU utilization), RAM, and used/total disk capacity for the three configured Linux mount points. An absent mount reads **Not mounted**, not the parent filesystem’s usage. Visible dashboards poll system stats every 15 seconds. These cards need the updated HTTP backend: coordinate an idle restart before publishing this UI.
+
 ## Optional legacy Glance dashboard
 
 The previous Glance installation can remain on its original URL for existing widgets and data; it is not needed to run the native workspace. It uses ordinary navigation to reach JARVIS, not an iframe. Keep them on **different HTTPS origins** (different ports are sufficient). In particular, do not serve widgets, third-party extensions, or custom HTML on the tool-bearing chat origin.
