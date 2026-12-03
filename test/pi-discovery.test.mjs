@@ -9,6 +9,9 @@ import { currentOwnerTurn, withOwnerTurn } from '../src/owner-turn.mjs';
 import { openRunSession } from '../src/pi-session.mjs';
 import { guardTool } from '../src/turn-tools.mjs';
 
+import { researchRunner } from '../src/tasks/background.mjs';
+import { withWorkerTurn } from '../src/tasks/worker-scope.mjs';
+
 const ownerId = 41;
 const dm = { message_id: 12, chat: { type: 'private', id: ownerId }, from: { id: ownerId, is_bot: false }, text: 'Look it up.' };
 const lookupName = 'fixture__lookup-item';
@@ -115,6 +118,20 @@ test('native Pi search loads only a configured deferred tool for the next owner 
     assert.equal(execution[1].isError, false);
   }
   assert.ok(!events.some(event => event.type === 'tool.start' && event.toolName === searchName));
+});
+
+test('background Pi session searches and checkpoints without becoming an owner turn', async t => {
+  const name = 'exa__web_search_exa';
+  const {config,record,events,requests} = await fixture(t, [[call('find',name)], [call('note','report_to_parent',{status:'progress',message:'Compared sources.'})], answer]);
+  const search = guardTool(fixtureTool(name,'deferred'),record,{capability:'public-web-search'});
+  const signal = new AbortController().signal, notes=[];
+  const r = await researchRunner({config,record,getSearch:()=>search})({id:3, origin:'request', assignment:'Compare the two public plans.'}, signal, n=>notes.push(n));
+  assert.deepEqual(r,{state:'done',text:'Done.'}); assert.deepEqual(notes,['Compared sources.']);
+  assert.ok(requests.every(x=>!x.turn && x.names.length===2 && x.names.includes(name) && x.names.includes('report_to_parent')));
+  assert.ok(events.some(e=>e.type==='tool.outcome' && e.toolName===name && e.status==='ok' && e.runId.startsWith('worker:3:')));
+  await withOwnerTurn(dm,ownerId,()=>assert.rejects(withWorkerTurn('worker:test',signal,async()=>{}),/outside an owner turn/));
+  const other=guardTool(fixtureTool('jarvis_bash'),record);
+  await withWorkerTurn('worker:test',signal,()=>assert.rejects(other.execute('no',{}),/owner turn/));
 });
 
 test('a prompt without an owner turn cannot search or execute a configured tool', async t => {

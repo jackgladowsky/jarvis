@@ -1,3 +1,4 @@
+import { createBackgroundTasks, researchRunner } from './tasks/background.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -105,9 +106,17 @@ async function main() {
   }
   const ownerNotes = createOwnerNotes({ dir, ownerId: owner, record });
   tools.push(ownerNotes.tool);
+  let searchForWorkers;
+  const publicSearch = connectors => connectors.find(t => t.name === 'exa__web_search_exa' && t.jarvisCapability === 'public-web-search');
+  const background = standalone && process.env.JARVIS_BACKGROUND_TASKS !== 'off' ? createBackgroundTasks({ owner, record,
+    run: researchRunner({config:{cwd, agentDir, modelRuntime, model, thinkingLevel: process.env.JARVIS_THINKING_LEVEL}, getSearch:()=>searchForWorkers, record}),
+    deliver: publish => lane.run(publish, () => false),
+  }) : undefined;
+  if (background) tools.push(...background.tools);
   const open = (connectors, skillNames = []) => openRunSession({ cwd, agentDir, modelRuntime, model, tools: [...tools, ...connectors], sessionManager,
     skillNames, ownerNotes, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
   const initialConnectors = await connectorTools(servers, []);
+  searchForWorkers = publicSearch(initialConnectors);
   let session = await open(initialConnectors);
   let unsubscribe = subscribeSessionTrace(session, record);
   await record({ type: 'session.start', role: 'system', provider: session.model.provider, model: session.model.id,
@@ -132,7 +141,7 @@ async function main() {
           try { await record({ type: 'workspace.reload', role: 'system', activeTools: next.getActiveToolNames(),
             deferredCatalog: connectors.filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: next.systemPrompt }); }
           catch (e) { next.dispose(); throw e; }
-          unsubscribe(); session.dispose(); session = next; unsubscribe = subscribeSessionTrace(next, record);
+          unsubscribe(); session.dispose(); session = next; searchForWorkers = publicSearch(connectors); unsubscribe = subscribeSessionTrace(next, record);
           return `Reloaded SOUL.md and ${connectors.length} connector tools. ` + (skills ? `Found ${library.skills.length} valid skills` +
             (names.length ? ` (${names.slice(0, 12).join(', ')}${names.length > 12 ? ', …' : ''})` : '') + `; ${library.skipped} skipped.` : 'Skills are disabled.') +
             (unavailable.length ? ` Unavailable connectors: ${unavailable.join(', ')}.` : '');
@@ -146,13 +155,14 @@ async function main() {
       if (!stopping.signal.aborted) {
         const row = web.history.append({ role: 'assistant', surface: 'web', text: notice.text, runId });
         await record({ type: 'web.startup.stored', surface: 'web', role: 'system', runId, historyId: row.id });
+        if (background) background.start(web.history.openTasks());
         web.markReady();
       }
       console.log('Owner web workspace ready; Telegram is disabled.');
       await stopped.promise;
     } finally {
       process.off('SIGINT', stop); process.off('SIGTERM', stop);
-      approvals.close(); web?.stop(); await lane.drain(); await memory?.close(); await skills?.close(); await web?.close();
+      approvals.close(); web?.stop(); await background?.close(); await lane.drain(); await memory?.close(); await skills?.close(); await web?.close();
       unsubscribe(); session.dispose(); await modelRuntime.settleCredentialWrites();
       await record({ type: 'session.end', role: 'system', surface: 'web' }); await trace.flush();
       await archiveSession(join(traceDir, sessionId)).catch(() => console.error('Web trace archival incomplete.'));

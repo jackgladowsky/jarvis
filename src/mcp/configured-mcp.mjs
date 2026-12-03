@@ -1,4 +1,5 @@
 import { McpClient, StreamableHttpTransport, normalizeMcpInputSchema } from '@earendil-works/pi-mcp';
+import { workerTurn } from '../tasks/worker-scope.mjs';
 import { currentOwnerTurn } from '../owner-turn.mjs';
 import { guardTool } from '../turn-tools.mjs';
 import { localMcpToolName } from './mcp-tool-names.mjs';
@@ -170,10 +171,11 @@ function definition({ entry, remote, exposure, name, isExa, secrets, timeoutMs, 
     parameters,
     async execute(_id, params, signal) {
       if (!params) throw new Error(isExa ? 'Expected a short, nonempty search query' : 'Invalid MCP tool arguments');
-      const turn = currentOwnerTurn();
+      const authority = () => currentOwnerTurn() ?? (isExa && workerTurn(name, 'public-web-search'));
+      const turn = authority();
       try {
         return await withClient(entry, timeoutMs, signal, async (client, stop, sessionSecrets) => {
-          if (currentOwnerTurn() !== turn) throw new Error();
+          if (!turn || authority() !== turn) throw new Error();
           const args = isExa ? { query: params.query.trim(), numResults: 4 } : params;
           const result = await client.callTool(remote.name, args, { signal: stop });
           return safeResult(result, new Set([...sessionSecrets, ...secrets]), isExa);

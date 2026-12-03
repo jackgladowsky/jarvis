@@ -1,6 +1,6 @@
 # Background work in JARVIS
 
-**Design proposal, not a shipped feature.** Jack talks to one assistant. “Compare these two plans and get back to me” should leave the chat free for “what time is it?” A comparison started now and one scheduled for Friday use the same kind of worker. The difference is when the coordinator starts it, not its personality or permissions.
+**Implementation status:** the first slice supports immediate public research in standalone owner web Chat. Scheduling, unattended private connectors, coding sandboxes, nested workers and a Tasks panel remain proposals. Jack talks to one assistant. “Compare these two plans and get back to me” should leave the chat free for “what time is it?” A comparison started now and one scheduled for Friday use the same kind of worker. The difference is when the coordinator starts it, not its personality or permissions.
 
 ## Decision: one worker, three triggers
 
@@ -11,6 +11,14 @@ Use the same JARVIS model, `SOUL.md`, skill library, and tool catalog for every 
 - **Long projects**: checkpoint the objective, repo/base revision, branch, tests, artifacts, and next step on the task. Resume from that checkpoint rather than copying a worker transcript into main Chat. A prepared patch is not permission to push or deploy.
 
 First milestone: spawn an immediate task, keep Chat responsive, receive its result, and support cancellation and checkpointed resume. Add one-shot and recurring scheduling on the same interface afterward.
+
+## Using the first slice
+
+Ask “Research these two public options in the background and get back to me.” `spawn_task` persists the assignment before acknowledging it. Up to three fresh Pi sessions use the configured chat model, shipped `SOUL.md`, and the public Exa connector. This slice has two worker capabilities: public search and `report_to_parent`. It does not impersonate an owner turn, copy the owner’s history, or grant shell, private connectors, or more delegation. No new credentials or poller are required. Missing search access blocks the task rather than claiming research was done.
+
+Ask “what’s running?”, “pause task 2”, “resume task 2 with this revised assignment”, or “cancel task 2”. Each run gets five minutes and up to eight searches. Progress is a short persisted checkpoint. Results, failures and blockers appear in Chat after the current turn, linked to the originating message. Closed tabs can read the stored result later; this is not a push notification. On restart, queued work proceeds, interrupted runs are paused for explicit resume, and stored unpublished results are delivered once. Resume starts a fresh session with the assignment and last checkpoint, not an exact replay of a previous inference. The first slice does not support triggers other than `now`.
+
+To disable background execution, set `JARVIS_BACKGROUND_TASKS=off` and coordinate an idle backend restart. Task state remains in the owner’s private conversation database. `/reload` does not load backend code.
 
 ## Starting work without holding the chat open
 

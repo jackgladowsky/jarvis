@@ -32,7 +32,7 @@ function stateFor(turn) {
  * Treat this as tracing metadata, not authority; pass the toolCallId for tools.
  */
 export function currentModelAttempt(toolCallId) {
-  const state = turns.get(currentOwnerTurn());
+  const state = turns.get(traceRun());
   const attemptId = toolCallId === undefined ? state?.current : state?.tools.get(toolCallId);
   return attemptId === undefined ? undefined : { attemptId };
 }

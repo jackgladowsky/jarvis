@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { estimateTokens } from '@earendil-works/pi-coding-agent';
+import { taskStore } from '../tasks/store.mjs';
 import { redactTraceText } from '../trace/session-trace.mjs';
 
 export function openSharedChat(path) {
@@ -19,24 +20,29 @@ export function openSharedChat(path) {
       ON m.role = 'assistant' AND m.runId = a.runId ORDER BY m.id DESC LIMIT ?`);
     const insert = db.prepare('INSERT INTO messages (surface, role, text, time, runId) VALUES (?, ?, ?, ?, ?) RETURNING *');
     const recent = db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?');
-    const newer = db.prepare('SELECT * FROM messages WHERE id > ? AND surface != ? ORDER BY id DESC LIMIT ?');
+    const newer = db.prepare("SELECT * FROM messages WHERE id > ? AND (surface != ? OR runId LIKE 'task:%') ORDER BY id DESC LIMIT ?");
     const high = db.prepare('SELECT max(id) AS id FROM messages');
     const listeners = new Set();
-    function append({ surface, role, text, runId, activity, replyTo, time = new Date().toISOString() }) {
+    function notify(message) {
+      for (const fn of listeners) { try { fn(message); } catch { /* already stored */ } }
+    }
+    function append({ surface, role, text, runId, activity, replyTo, time = new Date().toISOString() }, broadcast = true) {
       const message = { ...insert.get(surface, role, redactTraceText(text), time, runId) };
-      if (role === 'user' && replyTo) { linkReply.run(message.id, replyTo); message.replyTo = replyTo; }
+      if (replyTo) { linkReply.run(message.id, replyTo); message.replyTo = replyTo; }
       if (role === 'assistant' && activity) {
         // Losing optional metadata must not lose the transcript notification.
         try { saveActivity.run(runId, JSON.stringify(activity)); message.activity = activity; }
         catch { console.error('Reply activity was not stored.'); }
       }
-      for (const notify of listeners) {
-        try { notify(message); } catch { /* Observers cannot undo a stored message. */ }
-      }
+      if (broadcast) notify(message);
       return message;
     }
     return {
       append,
+      openTasks() {
+        const store = taskStore(db, append);
+        return { ...store, publish() { const row = store.publish(); if (row) notify(row); return row; } };
+      },
       subscribe(notify) { listeners.add(notify); return () => listeners.delete(notify); },
       async seed(read) {
         if (high.get().id !== null) return;

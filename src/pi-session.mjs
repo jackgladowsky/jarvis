@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import {
   createAgentSession, createExtensionRuntime, createToolSearchExtension, SessionManager, SettingsManager,
 } from '@earendil-works/pi-coding-agent';
+import { workerTurn } from './tasks/worker-scope.mjs';
 import { currentOwnerTurn } from './owner-turn.mjs';
 import { localMcpToolName } from './mcp/mcp-tool-names.mjs';
 import { chatPrompt } from './chat-prompt.mjs';
@@ -10,7 +11,7 @@ const searchName = 'tool_search';
 
 function ownerOnly(definition) {
   return { ...definition, async execute(...args) {
-    if (!currentOwnerTurn()) throw new Error('Tool execution requires an active owner turn');
+    if (!currentOwnerTurn() && !workerTurn(definition.name, definition.jarvisCapability)) throw new Error('Tool execution requires an active owner turn');
     return definition.execute(...args);
   } };
 }
@@ -29,7 +30,7 @@ export async function openRunSession({ cwd, agentDir, modelRuntime, model, think
   const memoryTool = t => t.name === 'search_memory' && t.jarvisCapability === 'memory';
   const notesTool = t => t.name === 'update_memory' && t.jarvisCapability === 'notes';
   const skillTool = t => ['search_skills', 'load_skills', 'create_skill'].includes(t.name) && t.jarvisCapability === 'skills';
-  if (!tools.every(t => memoryTool(t) || notesTool(t) || skillTool(t) || exactName(t.name)) || new Set(names).size !== names.length) {
+  if (!tools.every(t => memoryTool(t) || notesTool(t) || skillTool(t) || (t.jarvisCapability === 'tasks' && ['spawn_task','manage_tasks'].includes(t.name)) || (t.jarvisCapability === 'worker-report' && t.name === 'report_to_parent') || exactName(t.name)) || new Set(names).size !== names.length) {
     throw new Error('Expected unique exact JARVIS tool names');
   }
   if (tools.some(({ exposure }) => exposure !== undefined && exposure !== 'direct' && exposure !== 'deferred')) {

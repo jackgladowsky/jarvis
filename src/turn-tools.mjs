@@ -2,6 +2,7 @@ import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+import { workerTurn } from './tasks/worker-scope.mjs';
 import { currentOwnerTurn } from './owner-turn.mjs';
 import { currentModelAttempt } from './trace/model-trace.mjs';
 
@@ -100,7 +101,8 @@ export function guardTool(definition, record, { artifactDir, capability = 'other
     // Set by the local implementation, never by an MCP advertisement or tool name.
     jarvisCapability: capability,
     async execute(toolCallId, params, ...rest) {
-      const turn = currentOwnerTurn();
+      const authority = () => currentOwnerTurn() ?? workerTurn(definition.name, capability);
+      const turn = authority();
       if (!turn) throw new Error('Tool execution requires an active owner turn');
 
       const ids = { ...turn, ...currentModelAttempt(toolCallId), toolCallId, toolName: definition.name, role: 'tool' };
@@ -112,7 +114,7 @@ export function guardTool(definition, record, { artifactDir, capability = 'other
       let directory;
       try {
         // A detached call can lose authority while waiting for the recorder.
-        if (currentOwnerTurn() !== turn) throw new Error('Owner turn expired before tool execution');
+        if (authority() !== turn) throw new Error('Owner turn expired before tool execution');
         claimChannel(turn, ['gmail', 'calendar', 'memory', 'notes'].includes(capability) ? capability : 'other');
         if (isBash) directory = configuredDir ?? resolve(tmpdir());
         result = await definition.execute(toolCallId, params, ...rest);
