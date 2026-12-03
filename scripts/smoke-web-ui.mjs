@@ -141,6 +141,8 @@ try {
   const clipboard = await cdp('Runtime.evaluate', { expression: 'navigator.clipboard.readText()', awaitPromise: true, returnByValue: true });
   assert.equal(clipboard.result.value, 'const tag = "<b>";');
   assert.equal(await ev("document.querySelector('.thread .activity, .thread .byline, .thread .date-line')"), null);
+  const messageFill = role => ev(`getComputedStyle(document.querySelector('.thread .${role} .message-text')).backgroundColor`);
+  assert.notEqual(await messageFill('user'), await messageFill('assistant'));
   assert.ok(await ev("Array.from(document.querySelectorAll('.thread .message')).every(el => el.firstElementChild.matches('.message-text') && el.lastElementChild.querySelector('summary time[datetime]') && !el.innerText.includes('Reply'))"));
   await cdp('Runtime.evaluate', { expression: `document.querySelector('.user .message-footer > .copy').click()`, userGesture: true });
   await wait(() => ev(`document.querySelector('.user .message-footer > .copy').ariaLabel === 'Copied'`));

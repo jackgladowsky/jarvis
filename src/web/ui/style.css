@@ -74,7 +74,7 @@ time { color: var(--secondary); font-size: 10px; }
 .assistant .message-text > :is(p, ul, ol, blockquote) { max-width: 82ch; }
 .message-text { font: 15.5px/1.65 var(--prose); overflow-wrap: anywhere; }
 .user { align-self: flex-end; max-width: min(85%, 66ch); }
-.user .message-text { white-space: pre-wrap; }
+.user .message-text { white-space: pre-wrap; padding: 6px 10px; border-radius: var(--corner); background: color-mix(in srgb, var(--copper) 10%, var(--surface)); }
 .message-text > * { margin: 0 0 .65em; }
 .message-text > :last-child, .message-text li > :last-child { margin-bottom: 0; }
 .message-text :is(h1,h2,h3,h4) { font-weight: 600; line-height: 1.28; letter-spacing: -.025em; margin-top: 1em; }
