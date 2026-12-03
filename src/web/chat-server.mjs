@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { createCodexUsage } from '../dashboard/codex-usage.mjs';
+import {previewShell,previewPolicy} from '../tasks/preview.mjs';
 import { createFeeds } from '../dashboard/feeds.mjs';
 import { systemStats } from '../dashboard/system.mjs';
 
@@ -43,7 +44,7 @@ async function json(req) {
   catch { throw new BadRequest('Invalid JSON.'); }
 }
 
-export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, approvals, run, ready = () => true, feeds = createFeeds(), system = systemStats, codexUsage = createCodexUsage() }) {
+export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, approvals, preview, run, ready = () => true, feeds = createFeeds(), system = systemStats, codexUsage = createCodexUsage() }) {
   if (approvals && !tailscaleLogin) throw new Error('Owner approvals require exact Tailscale authentication');
   const indexPath = join(dist, 'index.html');
   const secret = tailscaleLogin ? undefined : digest(passcode);
@@ -83,7 +84,9 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
       }
     }
     if (!url?.startsWith(api)) return send(res, 404, { error: 'Not found.' });
-    if ((req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
+    const previewMatch = method==='GET' && preview && tailscaleLogin && /^\/jarvis\/api\/previews\/([1-9]\d{0,14})$/.exec(url);
+    const navigation=previewMatch && req.headers['sec-fetch-mode']==='navigate' && req.headers['sec-fetch-dest']==='document';
+    if ((!navigation && req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') ||
         (method === 'POST' && req.headers.origin !== origin)) return send(res, 403, { error: 'Open JARVIS from its private URL.' });
     const now = Date.now();
     // Serve strips client identity headers and injects the authenticated login.
@@ -109,6 +112,12 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
     const token = (req.headers.cookie ?? '').split(';').map(c => c.trim()).find(c => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
     const authorized = () => Boolean(tailscaleLogin) || (sessions.get(token) ?? 0) > Date.now();
     if (!authorized()) return send(res, 401, { error: 'Sign in to continue.' });
+    if (previewMatch) {
+      const html=preview(Number(previewMatch[1])); if(!html) return send(res,404,{error:'Preview not published.'});
+      res.setHeader('Content-Security-Policy',previewPolicy);
+      res.setHeader('Cross-Origin-Opener-Policy','same-origin');
+      return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(previewShell(html));
+    }
     if ((method === 'GET' || method === 'POST') && url === `${api}feeds`) return send(res, 200, await feeds(method === 'POST'));
     if (method === 'GET' && url === `${api}codex-usage`) return send(res, 200, await codexUsage());
     if (method === 'GET' && url === `${api}system`) return send(res, 200, await system());

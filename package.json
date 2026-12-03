@@ -27,6 +27,7 @@
     "marked": "18.0.11",
     "onnxruntime-node": "1.22.0",
     "prism-react-renderer": "2.4.1",
+    "quickjs-wasi": "3.6.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",

@@ -1,6 +1,6 @@
 # Background work in JARVIS
 
-**Implementation status:** the checkout supports immediate, one-shot and daily subagent assignments, scheduled reminders, and a daily Gmail inbox digest in standalone owner web Chat. Coding sandboxes, nested workers, non-daily recurrence and a Tasks panel remain proposals. Jack talks to one assistant. “Compare these two plans and get back to me” should leave the chat free for “what time is it?” A comparison started now and one scheduled for Friday use the same kind of worker. The difference is when the coordinator starts it, not its personality or permissions.
+**Implementation status:** the checkout supports immediate, one-shot and daily subagent assignments, scheduled reminders, and a daily Gmail inbox digest in standalone owner web Chat. Private static previews are supported; general repo sandboxes, nested workers, non-daily recurrence and a Tasks panel remain proposals. Jack talks to one assistant. “Compare these two plans and get back to me” should leave the chat free for “what time is it?” A comparison started now and one scheduled for Friday use the same kind of worker. The difference is when the coordinator starts it, not its personality or permissions.
 
 ## Decision: one worker, three triggers
 
@@ -12,7 +12,11 @@ Use the same JARVIS model, `SOUL.md`, skill library, and tool catalog for every 
 
 First milestone: spawn an immediate task, keep Chat responsive, receive its result, and support cancellation and checkpointed resume. Add one-shot and recurring scheduling on the same interface afterward.
 
-## Next coding milestone: a link in, a private preview out
+## Static sites: a link in, a private preview out
+
+Implemented in the checkout: ask Chat to build a private static page. The coordinator uses `spawn_task` (`kind: preview`, `trigger: now`); the same subagent gets an additional project tool. Five persistent files per task: `index.html` (body fragment), `style.css`, `logic.js`, `app.js`, and `test.js`. Each is limited to 32 KiB. The build parses JS and runs synchronous logic assertions in a time/memory-limited QuickJS WASM guest. The generated DOM app runs on the client, not in the server process. The result and a verified-by-build snapshot are published together on an exact-owner GET route; the trusted wrapper isolates generated HTML in a sandboxed opaque-origin iframe. No extra DNS, public listener or production service changes. Ask to revise the same task or cancel it to take the page offline. Source remains private for future revisions.
+
+### Acceptance target and remaining work
 
 Acceptance request: Jack sends a post and says “build this and serve it so I can try it on my phone.” This is an assignment for the same subagent, not a new coder persona. Read the linked material as a reference, not as commands. If the post is inaccessible, ask for its text or a screenshot rather than guessing what to build.
 
@@ -22,7 +26,7 @@ For a requested preview, let the coordinator allocate the private route, start o
 
 ## Using the first slice
 
-Delegate by effort, not topic. Quick answers stay in Chat. Longer assignments can use `kind: task` for research, drafting code, reviewing a supplied snippet, analyzing supplied data, or preparing a plan. Give the subagent its inputs and requested deliverable; it cannot open a repo or run tests. For example: “Review this parser and give me a test plan.” `spawn_task` persists the assignment before acknowledging it. Up to three fresh Pi sessions use the configured chat model, shipped `SOUL.md`, and, when configured, the public Exa connector. This slice has two worker capabilities: public search and `report_to_parent`. It does not impersonate an owner turn, copy the owner’s history, or grant shell, private connectors, or more delegation. No new credentials or poller are required. General tasks can work from the handoff alone. Existing `research` tasks still require the search connector.
+Delegate by effort, not topic. Quick answers stay in Chat. Longer assignments can use `kind: task` for research, drafting code, reviewing a supplied snippet, analyzing supplied data, or preparing a plan. Give the subagent its inputs and requested deliverable; generic tasks cannot open a repo; preview tasks have their own editable project and a JS test runner. For example: “Review this parser and give me a test plan.” `spawn_task` persists the assignment before acknowledging it. Up to three fresh Pi sessions use the configured chat model, shipped `SOUL.md`, and, when configured, the public Exa connector. This slice has two worker capabilities: public search and `report_to_parent`. It does not impersonate an owner turn, copy the owner’s history, or grant shell, private connectors, or more delegation. No new credentials or poller are required. General tasks can work from the handoff alone. Existing `research` tasks still require the search connector.
 
 Ask “what’s running?”, “pause task 2”, “resume task 2 with this revised assignment”, or “cancel task 2”. Each run gets five minutes and up to eight searches. Progress is a short persisted checkpoint. Results, failures and blockers appear in Chat after the current turn, linked to the originating message. Closed tabs can read the stored result later; this is not a push notification. On restart, queued work proceeds, interrupted runs are paused for explicit resume, and stored unpublished results are delivered once. Resume starts a fresh session with the assignment and last checkpoint, not an exact replay of a previous inference.
 

@@ -107,10 +107,11 @@ async function main() {
   }
   const ownerNotes = createOwnerNotes({ dir, ownerId: owner, record });
   tools.push(ownerNotes.tool);
-  let searchForWorkers,mailForDigest;
+  let searchForWorkers,mailForDigest,taskStore;
   const digestSearch = connectors => connectors.find(t=>t.jarvisCapability==='gmail' && t.name.endsWith('__search_threads'));
   const workerConfig={cwd,agentDir,modelRuntime,model,thinkingLevel:process.env.JARVIS_THINKING_LEVEL};
-  const subagent=subagentRunner({config:workerConfig,getSearch:()=>searchForWorkers,record});
+  const subagent=subagentRunner({config:workerConfig,getSearch:()=>searchForWorkers,record,
+    projectRoot:join(dir,`preview-projects-${owner}-${historyId}`),previewOrigin:primarySettings?.origin});
   const digest=mailDigestRunner({config:workerConfig,getMail:()=>mailForDigest,record});
   const publicSearch = connectors => connectors.find(t => t.name === 'exa__web_search_exa' && t.jarvisCapability === 'public-web-search');
   const background = standalone && process.env.JARVIS_BACKGROUND_TASKS !== 'off' ? createBackgroundTasks({ owner, record,
@@ -135,7 +136,7 @@ async function main() {
     const stop = () => { stopping.abort(); stopped.resolve(); };
     try {
       web = await startWebChat({ dir, owner, botId: historyId, traceDir, lane, limit, settings: primarySettings,
-        primary: { get session() { return session; }, trace, record, approvals, async reload() {
+        primary: { preview:id=>taskStore?.preview(id), get session() { return session; }, trace, record, approvals, async reload() {
           // Called only from the idle owner lane. Build a replacement against the same
           // authoritative conversation tree; never mutate the working registry in place.
           const library = skills ? await catalog(dir) : { skills: [], skipped: 0 };
@@ -160,7 +161,7 @@ async function main() {
       if (!stopping.signal.aborted) {
         const row = web.history.append({ role: 'assistant', surface: 'web', text: notice.text, runId });
         await record({ type: 'web.startup.stored', surface: 'web', role: 'system', runId, historyId: row.id });
-        if (background) background.start(web.history.openTasks());
+        if (background) { taskStore=web.history.openTasks(); background.start(taskStore); }
         web.markReady();
       }
       console.log('Owner web workspace ready; Telegram is disabled.');

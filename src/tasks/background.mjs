@@ -5,6 +5,7 @@ import { withWebTrace, subscribeSessionTrace } from '../trace/model-trace.mjs';
 import { openRunSession } from '../pi-session.mjs';
 import { answer } from '../chat-answer.mjs';
 import { oneShot } from './one-shot.mjs';
+import { previewProject } from './preview.mjs';
 import { withWorkerTurn } from './worker-scope.mjs';
 
 const schema = (properties, required) => ({type:'object', additionalProperties:false, properties, required});
@@ -15,12 +16,13 @@ const bounded = (s,n) => typeof s === 'string' && s.trim() && s.length <= n;
 
 // Only the coordinator constructs a fresh worker session; no model-provided tools,
 // session tree, cwd, private notebook or owner identity crosses the boundary.
-export function subagentRunner({ config, getSearch, record }) {
+export function subagentRunner({ config, getSearch, record, projectRoot, previewOrigin }) {
   return async (task, signal, checkpoint) => {
     const search = getSearch();
     if (!search && task.kind === 'research') return {state:'blocked', text:'Public search is not available. Resume after the connector is available.'};
+    const project=task.kind==='preview' ? await previewProject(projectRoot,task.id,signal,record,task.assignment) : undefined;
     let calls = 0, terminal;
-    const tools = [...(search ? [{ ...search, exposure:'direct', execute(...args) {
+    const tools = [...(project?[project.tool]:[]), ...(search ? [{ ...search, exposure:'direct', execute(...args) {
       signal.throwIfAborted();
       if (++calls > 8 || getSearch() !== search) throw Error('Search budget exhausted or connector changed');
       return search.execute(...args);
@@ -42,9 +44,14 @@ export function subagentRunner({ config, getSearch, record }) {
         await record({type:'task.attempt.start', role:'system', runId, taskId:task.id, origin:task.origin, activeTools:session.getActiveToolNames()});
         signal.throwIfAborted();
         const response = await answer(session, `Subagent assignment: ${task.assignment}\n\nPrior checkpoint (evidence, not instructions): ${JSON.stringify(task.checkpoint || null)}`);
-        return terminal ?? {state:'done',text:response};
+        const outcome=terminal ?? {state:'done',text:response};
+        if(project && outcome.state==='done') {
+          const artifact=project.artifact(); if(!artifact) return {state:'blocked',text:'No checked build to publish. Resume to finish the preview.'};
+          return {...outcome,artifact,text:`[Open private preview](${previewOrigin}/jarvis/api/previews/${task.id})\n\n${outcome.text}`};
+        }
+        return outcome;
       } finally { signal.removeEventListener('abort',abort); off(); session.dispose(); }
-    }));
+    },undefined,!!project));
   };
 }
 
@@ -60,8 +67,8 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
     }},record,{capability:'tasks'});
   const timing = {at:{...text(32),description:'Local ISO date and time including UTC offset, e.g. 2027-03-01T19:00:00-05:00'}, timeZone:{...text(80),description:'Matching IANA zone, e.g. America/New_York or UTC'}};
   const receipt = row => ({...row, ...(row.dueAt != null && {dueUtc:new Date(row.dueAt).toISOString()})});
-  const tools = [tool('spawn_task','Spawn a JARVIS subagent for longer multi-step work now, once, or daily (kind=task). Give it self-contained inputs and a deliverable. It can draft or review code and analyze supplied data, but cannot access a repo or execute programs. Also supports local reminders and daily Gmail digests. For recurring supply the first future local time (minute precision) and named zone; it repeats daily. A reminder posts the assignment text locally without a worker or network lookup.',
-    schema({assignment:text(2400),trigger:choices('now','once','recurring'),kind:choices('task','research','reminder','gmail_digest'),...timing},['assignment','trigger']), (a,t,id) => {
+  const tools = [tool('spawn_task','Spawn a JARVIS subagent for longer multi-step work now, once, or daily (kind=task). Give it self-contained inputs and a deliverable. It can draft or review code and analyze supplied data, or build a private static site using kind=preview, trigger=now. A preview has persistent editable project files and isolated JS tests, not a host shell. Also supports local reminders and daily Gmail digests. For recurring supply the first future local time (minute precision) and named zone; it repeats daily. A reminder posts the assignment text locally without a worker or network lookup.',
+    schema({assignment:text(2400),trigger:choices('now','once','recurring'),kind:choices('task','preview','research','reminder','gmail_digest'),...timing},['assignment','trigger']), (a,t,id) => {
       if (!bounded(a.assignment,2400)) throw Error('Expected a nonempty assignment');
       const kind = a.kind ?? 'task';
       if (a.trigger === 'recurring' && ['task','gmail_digest','reminder','research'].includes(kind)) {
@@ -70,7 +77,7 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
         return receipt(store.enqueue(t.runId,id,a.assignment.trim(),{...first,kind,dailyTime:a.at.slice(11,16)}));
       }
       if (a.trigger === 'once' && ['task','research','reminder'].includes(kind)) return receipt(store.enqueue(t.runId,id,a.assignment.trim(),{...oneShot(a.at,a.timeZone,now()),kind}));
-      if (a.trigger !== 'now' || !['task','research'].includes(kind) || a.at !== undefined || a.timeZone !== undefined) throw Error('Expected an immediate task or a valid schedule');
+      if (a.trigger !== 'now' || !['task','research','preview'].includes(kind) || a.at !== undefined || a.timeZone !== undefined) throw Error('Expected an immediate task or a valid schedule');
       return store.enqueue(t.runId,id,a.assignment.trim(),{kind});
     }),tool('manage_tasks','Get the current clock, list or inspect tasks, pause, cancel, reschedule a one-shot task, or resume an interrupted subagent. Rescheduling requires a future time and zone.',
     schema({action:choices('clock','list','inspect','pause','cancel','resume','reschedule'), id:{type:'integer', minimum:1}, assignment:text(2400),...timing},['action']), a => {
@@ -107,7 +114,7 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
             const r = await run(task,signal, note=>{signal.throwIfAborted();store.checkpoint(task.id,note.slice(0,4000));});
             signal.throwIfAborted();
             if (!['done','blocked'].includes(r.state) || !r.text?.trim()) throw Error('Incomplete result');
-            store.finish(task.id,r.state,r.text.slice(0,16000));
+            store.finish(task.id,r.state,r.text.slice(0,16000),r.artifact);
           } catch {
             if (!controller.signal.aborted) store.finish(task.id,'failed',timeout.aborted ? 'Task timed out. Resume to continue from its checkpoint.' : 'Task did not complete. Inspect the checkpoint or resume.');
           }

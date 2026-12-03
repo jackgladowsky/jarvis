@@ -120,6 +120,13 @@ test('native Pi search loads only a configured deferred tool for the next owner 
   assert.ok(!events.some(event => event.type === 'tool.start' && event.toolName === searchName));
 });
 
+test('a preview subagent writes, checks, and returns a mobile site plus its trusted route', async t=>{
+  const edit=(file,content)=>[call('w'+file,'jarvis_project',{action:'write',file,content})];
+  const {config,record,events}=await fixture(t,[edit('index.html','<main><h1>Counter</h1><button>0</button></main>'),edit('logic.js','function next(n){return n+1;}'),edit('test.js','next(2)===3'),edit('app.js','const b=document.querySelector("button");b.onclick=()=>b.textContent=next(Number(b.textContent))'),[call('check','jarvis_project',{action:'check'})],answer]);
+  const r=await subagentRunner({config,record,getSearch:()=>undefined,projectRoot:join(config.cwd,'projects'),previewOrigin:'https://private.example'})({id:2,kind:'preview',origin:'origin',assignment:'Make a counter'},new AbortController().signal,()=>{});
+  assert.deepEqual(events.filter(e=>e.type==='tool.outcome').map(e=>e.status),Array(5).fill('ok')); assert.equal(r.state,'done');assert.match(r.artifact,/<h1>Counter/);assert.match(r.text,/https:\/\/private.example\/jarvis\/api\/previews\/2/);
+});
+
 test('a general subagent can review supplied code without any search connector', async t => {
   const {config,record,requests} = await fixture(t, [answer]);
   const run = subagentRunner({config,record,getSearch:()=>undefined});
