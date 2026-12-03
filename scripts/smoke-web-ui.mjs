@@ -148,6 +148,7 @@ try {
   assert.equal(await ev("document.querySelector('.thread .activity, .thread .byline, .thread .date-line')"), null);
   const messageFill = role => ev(`getComputedStyle(document.querySelector('.thread .${role} .message-text')).backgroundColor`);
   assert.notEqual(await messageFill('user'), await messageFill('assistant'));
+  assert.ok(await ev(`['.chat', '.chat .composer'].every(s => getComputedStyle(document.querySelector(s)).borderTopColor === 'rgba(0, 0, 0, 0)') && getComputedStyle(document.querySelector('.dock-wrap')).borderTopWidth === '0px'`));
   assert.ok(await ev("Array.from(document.querySelectorAll('.thread .message')).every(el => el.firstElementChild.matches('.message-text') && el.lastElementChild.querySelector('summary time[datetime]') && !el.innerText.includes('Reply'))"));
   await cdp('Runtime.evaluate', { expression: `document.querySelector('.user .message-footer > .copy').click()`, userGesture: true });
   await wait(() => ev(`document.querySelector('.user .message-footer > .copy').ariaLabel === 'Copied'`));
