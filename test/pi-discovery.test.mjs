@@ -9,7 +9,7 @@ import { currentOwnerTurn, withOwnerTurn } from '../src/owner-turn.mjs';
 import { openRunSession } from '../src/pi-session.mjs';
 import { guardTool } from '../src/turn-tools.mjs';
 
-import { researchRunner } from '../src/tasks/background.mjs';
+import { subagentRunner } from '../src/tasks/background.mjs';
 import { withWorkerTurn } from '../src/tasks/worker-scope.mjs';
 
 const ownerId = 41;
@@ -120,12 +120,22 @@ test('native Pi search loads only a configured deferred tool for the next owner 
   assert.ok(!events.some(event => event.type === 'tool.start' && event.toolName === searchName));
 });
 
+test('a general subagent can review supplied code without any search connector', async t => {
+  const {config,record,requests} = await fixture(t, [answer]);
+  const run = subagentRunner({config,record,getSearch:()=>undefined});
+  const task = {id:1, origin:'request', kind:'task', assignment:'Review this function and suggest test cases: function double(n) {return n*2}'};
+  const signal = new AbortController().signal;
+  assert.deepEqual(await run(task, signal, ()=>{}), {state:'done',text:'Done.'});
+  assert.deepEqual(requests.map(x=>x.names), [['report_to_parent']]);
+  assert.equal((await run({...task, kind:'research'}, signal, ()=>{})).state, 'blocked');
+});
+
 test('background Pi session searches and checkpoints without becoming an owner turn', async t => {
   const name = 'exa__web_search_exa';
   const {config,record,events,requests} = await fixture(t, [[call('find',name)], [call('note','report_to_parent',{status:'progress',message:'Compared sources.'})], answer]);
   const search = guardTool(fixtureTool(name,'deferred'),record,{capability:'public-web-search'});
   const signal = new AbortController().signal, notes=[];
-  const r = await researchRunner({config,record,getSearch:()=>search})({id:3, origin:'request', assignment:'Compare the two public plans.'}, signal, n=>notes.push(n));
+  const r = await subagentRunner({config,record,getSearch:()=>search})({id:3, origin:'request', assignment:'Compare the two public plans.'}, signal, n=>notes.push(n));
   assert.deepEqual(r,{state:'done',text:'Done.'}); assert.deepEqual(notes,['Compared sources.']);
   assert.ok(requests.every(x=>!x.turn && x.names.length===2 && x.names.includes(name) && x.names.includes('report_to_parent')));
   assert.ok(events.some(e=>e.type==='tool.outcome' && e.toolName===name && e.status==='ok' && e.runId.startsWith('worker:3:')));

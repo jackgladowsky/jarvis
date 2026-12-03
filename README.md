@@ -39,6 +39,6 @@ Private configuration, credentials, workspace, and traces live **outside the che
 - [JARVIS ops skill](.agents/skills/jarvis-ops/SKILL.md): check or restart the live user service, verify changes, and manage host maintenance timers.
 - [Trace inspection](docs/traces.md): reconstruct a delivered reply or check session health.
 - [Conversation memory proposal](docs/memory.md): restart continuity, semantic recall, and what a subagent may see.
-- [Background tasks](docs/subagents.md): immediate and scheduled public research, reminders, daily Gmail digests in private Chat, and checkpoints; design for later coding work.
+- [Background tasks](docs/subagents.md): delegate multi-step work to subagents now or on a schedule; get checkpoints, reminders, and daily Gmail digests in private Chat. Repository execution is not yet supported.
 - [Product design](docs/design.md) and [development roadmap](docs/roadmap.md): intended behavior and acceptance tests.
 - [Contributing](CONTRIBUTING.md) and [security](SECURITY.md).

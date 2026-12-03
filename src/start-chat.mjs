@@ -1,5 +1,5 @@
 import { mailDigestRunner } from './tasks/mail-digest.mjs';
-import { createBackgroundTasks, researchRunner } from './tasks/background.mjs';
+import { createBackgroundTasks, subagentRunner } from './tasks/background.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -110,11 +110,11 @@ async function main() {
   let searchForWorkers,mailForDigest;
   const digestSearch = connectors => connectors.find(t=>t.jarvisCapability==='gmail' && t.name.endsWith('__search_threads'));
   const workerConfig={cwd,agentDir,modelRuntime,model,thinkingLevel:process.env.JARVIS_THINKING_LEVEL};
-  const research=researchRunner({config:workerConfig,getSearch:()=>searchForWorkers,record});
+  const subagent=subagentRunner({config:workerConfig,getSearch:()=>searchForWorkers,record});
   const digest=mailDigestRunner({config:workerConfig,getMail:()=>mailForDigest,record});
   const publicSearch = connectors => connectors.find(t => t.name === 'exa__web_search_exa' && t.jarvisCapability === 'public-web-search');
   const background = standalone && process.env.JARVIS_BACKGROUND_TASKS !== 'off' ? createBackgroundTasks({ owner, record,
-    run: (task,...rest) => (task.kind==='gmail_digest' ? digest : research)(task,...rest),
+    run: (task,...rest) => (task.kind==='gmail_digest' ? digest : subagent)(task,...rest),
     deliver: publish => lane.run(publish, () => false),
   }) : undefined;
   if (background) tools.push(...background.tools);

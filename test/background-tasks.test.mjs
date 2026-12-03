@@ -37,9 +37,9 @@ test('workers never occupy the interactive lane; only the owner can spawn and ca
   await assert.rejects(spawn.execute('1',params),/owner turn/);
   await assert.rejects(withWebOwnerTurn(8,'request',()=>spawn.execute('1',params)),/primary owner/);
   const owner=fn=>withWebOwnerTurn(7,'request',fn);
-  await owner(async()=>{await assert.rejects(spawn.execute('1',{...params,trigger:'recurring'}),/immediate/);
+  await owner(async()=>{await assert.rejects(spawn.execute('1',{...params,trigger:'recurring'}),/timestamp/);
     for(let i=1;i<=4;i++) await spawn.execute(String(i),params);});
-  await until(()=>store.list().filter(t=>t.checkpoint).length===3); assert.equal(store.get(4).state,'queued');
+  await until(()=>store.list().filter(t=>t.checkpoint).length===3); assert.equal(store.get(4).state,'queued'); assert.equal(store.get(4).kind,'task');
   assert.equal(await lane.run(()=> 'chat still works',()=>false),'chat still works');
   await owner(()=>manage.execute('cancel',{action:'cancel',id:1}));
   const busy=lane.run(()=>held.promise,()=>false); release.resolve(); await until(()=>store.get(4).state==='done');

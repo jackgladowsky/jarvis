@@ -48,7 +48,7 @@ export function taskStore(db, append) {
         (state='scheduled' OR (kind='reminder' AND state='done' AND delivered=0))`).run(now-catchUpMs);
       q("UPDATE background_tasks SET state='done',result=assignment WHERE state='scheduled' AND kind='reminder' AND dueAt<=?").run(now);
     },
-    claim(now = Date.now()) { return q(`UPDATE background_tasks SET state='running' WHERE id=(SELECT id FROM background_tasks WHERE kind IN ('research','gmail_digest') AND
+    claim(now = Date.now()) { return q(`UPDATE background_tasks SET state='running' WHERE id=(SELECT id FROM background_tasks WHERE kind IN ('task','research','gmail_digest') AND
       (state='queued' OR (state='scheduled' AND dueAt BETWEEN ? AND ?)) ORDER BY id LIMIT 1) RETURNING *`).get(now-catchUpMs,now); },
     reschedule(id,{dueAt,timeZone},dailyTime) {
       if (['missed','done'].includes(get(id)?.state) && !room()) throw Error('Background task limit reached');
@@ -66,7 +66,7 @@ export function taskStore(db, append) {
     },
     resume(id, context, now = Date.now()) {
       const task = get(id);
-      if (!task || task.dailyTime || task.kind !== 'research' || (task.dueAt !== null && task.dueAt > now)) return false;
+      if (!task || task.dailyTime || !['task','research'].includes(task.kind) || (task.dueAt !== null && task.dueAt > now)) return false;
       if (['failed','cancelled'].includes(task.state) && !room()) throw Error('Background task limit reached');
       return q("UPDATE background_tasks SET state='queued',assignment=?,result='',delivered=0 WHERE id=? AND state IN ('paused','blocked','failed','cancelled')").run(context ? redactTraceText(context) : task.assignment,id).changes > 0;
     },
