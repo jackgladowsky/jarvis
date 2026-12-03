@@ -56,7 +56,6 @@ function App() {
   const [error, setError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [live, setLive] = useState(false);
   const [finding, setFinding] = useState(false);
   const [away, setAway] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
@@ -86,7 +85,7 @@ function App() {
     });
     events.addEventListener('snapshot', e => {
       if (!active) return;
-      setMessages(JSON.parse(e.data)); setLive(true);
+      setMessages(JSON.parse(e.data));
     });
     events.addEventListener('row', e => {
       if (!active) return;
@@ -95,10 +94,10 @@ function App() {
     });
     events.addEventListener('locked', lock);
     events.onerror = () => {
-      setLive(false); setCards([]);
+      setCards([]);
       if (active) void request('history').then(r => { if (!active) return; if (r.status === 401) lock(); else if (r.status === 403) { events.close(); setMessages([]); setView('denied'); } }).catch(() => {});
     };
-    return () => { active = false; events.close(); setLive(false); };
+    return () => { active = false; events.close(); };
   }, [view]);
   // Expiry is not an owner decision. Remove stale UI even if the stream stalls
   // or a sleeping tab misses the removal. Only the server can release the turn.
@@ -207,12 +206,7 @@ function App() {
       {page === 'dashboard' && <Dashboard busy={busy} approvals={cards.length} onAsk={askAbout} remaining={4000 - feedPrefix.length}>
         {replyPreview}<Composer {...composerProps} />
       </Dashboard>}
-      <main hidden={page !== 'chat'} className="chat" aria-labelledby="conversation-title">
-      <div className="chat-heading"><h1 id="conversation-title">Conversation</h1>
-        <div className="conversation-actions"><span className="channel" role="status"><i className={busy ? 'working' : live ? 'online' : ''} />{busy ? 'Responding' : live ? 'Connected' : 'Connecting'}</span>
-          <button className="find-button" type="button" aria-label="Find a message" onClick={() => setFinding(true)}><Icon name="search" /><span>Find</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
-          {!tailnet && <button className="quiet" type="button" aria-label="Sign out" title="Sign out" disabled={busy} onClick={() => void logout()}><Icon name="logout" /></button>}
-        </div></div>
+      <main hidden={page !== 'chat'} className="chat" aria-label="Chat">
       <div className="scroll" ref={scroll} onScroll={e => { if (page !== 'chat') return; const el = e.currentTarget; pin.current = el.scrollHeight - el.scrollTop - el.clientHeight < 85; setAway(!pin.current); }}>
         {empty ? <section className="empty"><div className="empty-rule" /><h2>Start a conversation.</h2></section>
         : <div className="thread" role="log" aria-label="Conversation messages" aria-live="off"><Entries messages={messages} onReply={selectReply} />
@@ -226,6 +220,10 @@ function App() {
           <small>Closes automatically at {new Date(card.expiresAt).toLocaleTimeString()} if you don’t choose.</small>
           <div>{card.choices.map(c => <button disabled={!!deciding} type="button" key={c} onClick={() => void decide(card.id, c, card.write)}>{choiceLabels[c]}</button>)}</div></section>)}
         {replyPreview}<Composer {...composerProps} inputRef={composer} />
+        <div className="chat-tools">
+          <button className="find-button" type="button" aria-label="Find a message" onClick={() => setFinding(true)}><Icon name="search" /><span>Find</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
+          {!tailnet && <button className="quiet" type="button" aria-label="Sign out" title="Sign out" disabled={busy} onClick={() => void logout()}><Icon name="logout" /></button>}
+        </div>
       </div></div>
       {finding && page === 'chat' && <FindMessage messages={messages} onClose={() => setFinding(false)} onSelect={locate} />}
     </main></>}

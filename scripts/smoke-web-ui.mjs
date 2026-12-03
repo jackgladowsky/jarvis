@@ -145,20 +145,22 @@ try {
   await ev("document.querySelector('.assistant:last-child summary').click()");
   await wait(() => subscribers.size); await delay(240); await screenshot('desktop-chat');
   const desktopLane = await widthOf('.dock'); await size(1920, 1000);
-  assert.equal(await widthOf('.chat'), 1920); assert.ok(await widthOf('.dock') > desktopLane);
-  assert.ok(await widthOf('.thread') < await widthOf('.chat'));
+  const chatAligned = () => ev(`['left','right'].every(edge => Math.abs(document.querySelector('.chat').getBoundingClientRect()[edge] - document.querySelector('.workspace-nav').getBoundingClientRect()[edge]) < 1)`);
+  assert.ok(await chatAligned()); assert.ok(await widthOf('.dock') > desktopLane);
+  assert.equal(await widthOf('.thread'), await ev("document.querySelector('.scroll').clientWidth"));
+  assert.equal(await widthOf('.dock'), await ev("document.querySelector('.chat').clientWidth"));
   await screenshot('wide-chat'); await size(1280, 800);
   for (let i = 0; i < 24; i++) {
     const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); m.activity = { count: 1, durationMs: 1380, tools: [{ name: 'search_memory', status: 'done' }] }; messages.push(m);
     for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(m)}\n\n`);
   }
-  const chatStartsAtHeading = () => ev("Math.abs(document.querySelector('.scroll').getBoundingClientRect().top - document.querySelector('.chat-heading').getBoundingClientRect().bottom) < 1");
+  const toolsBelowChat = () => ev("document.querySelector('.chat').firstElementChild.matches('.scroll') && document.querySelector('.find-button').getBoundingClientRect().top >= document.querySelector('.chat .composer').getBoundingClientRect().bottom");
   await shown('Note 23.'); await ev("document.querySelector('.thread article:last-child summary').click()"); await shown('Search conversation history');
-  await ev("document.querySelector('.thread article:last-child summary').click()"); assert.equal(await chatStartsAtHeading(), true);
+  await ev("document.querySelector('.thread article:last-child summary').click()"); assert.ok(await toolsBelowChat());
   await size(280, 700, true);
   assert.equal(await ev("document.querySelector('.workspace-nav a:last-child').getBoundingClientRect().right <= document.querySelector('.workspace-nav').getBoundingClientRect().right"), true);
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
-  await size(390, 844, true); assert.equal(await chatStartsAtHeading(), true); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await size(390, 844, true); assert.ok(await chatAligned()); assert.ok(await toolsBelowChat()); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await ev("document.querySelector('.find-button').click()"); await shown('Find a message');
   await cdp('Input.insertText', { text: 'Note 3.' }); await wait(() => ev("document.querySelectorAll('.results button').length === 1"));
   await ev("document.querySelector('.results button').click()"); await wait(() => ev("document.activeElement?.textContent.includes('Note 3.') && !document.querySelector('dialog')"));

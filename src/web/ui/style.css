@@ -16,8 +16,6 @@
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
   --prose: system-ui, sans-serif;
   --pad: clamp(14px, 2.5vw, 40px);
-  /* The canvas fills the viewport; only the reading lane takes a fraction of it. */
-  --lane: min(100%, max(54rem, 58%));
   --corner: 4px;
   font-family: var(--mono);
   font-synthesis: none;
@@ -47,10 +45,10 @@ a { color: var(--copper); text-underline-offset: .22em; }
 .workspace-nav a { display: flex; align-items: center; padding: 2px 2px 0; border-bottom: 2px solid transparent; text-decoration: none; color: var(--muted); }
 .workspace-nav a:hover { color: var(--text); }
 .workspace-nav a[aria-current=page] { color: var(--text); border-color: var(--copper); }
-.chat { min-width: 0; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--corner); }
+.chat { margin-inline: var(--pad); min-width: 0; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--corner); }
 .mark { width: 20px; height: 20px; color: var(--copper); flex: none; }
 .find-button { font-size: 12px; color: var(--muted); }
-.conversation-actions { display: flex; align-items: center; gap: 10px; }
+.chat-tools { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding-top: 2px; }
 .quiet, .find-button, .copy, .latest { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 6px; transition: background .15s, color .15s; }
 .find-button { min-height: 36px; padding: 3px 6px 3px 10px; }
 .find-button svg { width: 15px; }
@@ -58,21 +56,15 @@ kbd { border: 1px solid var(--line); background: var(--surface); border-radius: 
 .quiet { width: 36px; height: 36px; color: var(--muted); }
 @media (hover:hover) { .find-button:hover, .quiet:hover, .copy:hover { background: var(--raised); color: var(--text); } }
 .chat[hidden] { display: none; }
-.chat { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.chat-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px var(--pad); border-bottom: 1px solid var(--hairline); color: var(--muted); }
-.chat-heading h1 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 500; }
+.chat { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .gate h1, .empty h2 { font-weight: 500; letter-spacing: -.03em; line-height: 1.2; }
-.channel, .date-line, .source, time, .result-meta { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.channel { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .055em; color: var(--muted); }
-.channel i { display: inline-block; width: 6px; height: 6px; background: var(--muted); border-radius: 50%; }
-.channel i.online { background: var(--positive); }
-.channel i.working { background: var(--copper); animation: breathe 1.4s ease-in-out infinite; }
+.date-line, .source, time, .result-meta { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .fold { flex: none; width: clamp(130px, 22vw, 246px); height: 76px; stroke: var(--copper); stroke-width: .65; opacity: .74; mask-image: linear-gradient(90deg, transparent, black 16%, black 82%, transparent); }
 .fold g { transform-origin: center; animation: unfold .8s cubic-bezier(.22,.8,.22,1) both; }
 @keyframes unfold { from { opacity: 0; transform: scaleY(.65); } to { opacity: 1; transform: none; } }
 @keyframes breathe { 50% { opacity: .35; } }
 .scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.thread, .dock, .empty { width: var(--lane); margin-inline: auto; padding-inline: var(--pad); }
+.thread, .dock, .empty { width: 100%; min-width: 0; padding-inline: 12px; }
 .thread { display: flex; flex-direction: column; padding-block: 18px 24px; gap: 24px; }
 .date-line { align-self: stretch; display: flex; align-items: center; gap: 13px; color: var(--secondary); font-size: 10px; letter-spacing: .045em; margin: 13px 0 3px; }
 .date-line::after { content: ''; flex: 1; height: 1px; background: var(--hairline); }
@@ -182,7 +174,7 @@ mark { color: var(--copper); background: none; font-weight: 650; }
 @media (max-width: 600px) {
   .workspace-nav { padding-inline: 8px; font-size: 12px; }
   .workspace-brand { padding-right: 8px; }
-  .find-button { padding-inline: 5px; min-width: 32px; }.find-button span, .find-button kbd { display: none; }.conversation-actions { gap: 2px; }
+  .find-button { padding-inline: 5px; }.find-button kbd { display: none; }
   .fold { width: 110px; height: 49px; }
   .thread { gap: 13px; padding-top: 3px; }.user { max-width: 89%; }.message-text { font-size: 15px; }
   .dock { padding-top: 8px; }.copy { min-height: 33px; }
