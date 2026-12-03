@@ -172,6 +172,11 @@ try {
   })()`);
   assert.ok(await replySpansLane(), 'Reply prose should reach the right edge of the user bubble');
   await screenshot('wide-chat'); await size(1280, 800);
+  const digest = { ...row('Task #6 · done\n\nYour morning digest.', 'assistant'), runId: 'task:6:fixture' };
+  messages.push(digest);
+  for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(digest)}\n\n`);
+  await shown('Your morning digest.');
+  assert.equal(await ev("document.body.innerText.includes('Task #6 · done')"), false);
   for (let i = 0; i < 24; i++) {
     const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); m.activity = { count: 1, durationMs: 1380, tools: [{ name: 'search_memory', status: 'done' }] }; messages.push(m);
     for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(m)}\n\n`);

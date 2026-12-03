@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Entries, FindMessage, Fold, Icon, RichText } from './conversation';
@@ -24,6 +24,13 @@ async function requireOk(res: Response) {
   return res;
 }
 
+function displayMessage(message: Message & { runId?: string }): Message {
+  const taskId = message.role === 'assistant' && /^task:(\d+):/.exec(message.runId ?? '')?.[1];
+  if (!taskId) return message;
+  const heading = `Task #${taskId} · done\n\n`;
+  return message.text.startsWith(heading) ? { ...message, text: message.text.slice(heading.length) } : message;
+}
+
 function WorkspaceHeader({ page }: { page: Page }) {
   return <header className="workspace-mast"><nav className="workspace-nav" aria-label="Workspace">
     <span className="workspace-brand"><img src={mark} alt="" width="22" height="22" /><span>JARVIS</span></span>
@@ -43,7 +50,8 @@ function App() {
   useEffect(() => { document.title = `${page === 'chat' ? 'Chat' : 'Dashboard'} · JARVIS`; }, [page]);
   const [view, setView] = useState<'loading' | 'locked' | 'chat' | 'unavailable' | 'denied'>('loading');
   const [tailnet, setTailnet] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [rows, setMessages] = useState<Message[]>([]);
+  const messages = useMemo(() => rows.map(displayMessage), [rows]);
   const [target, setTarget] = useState<Message | null>(null);
   const [cards, setCards] = useState<Approval[]>([]);
   const [deciding, setDeciding] = useState('');
