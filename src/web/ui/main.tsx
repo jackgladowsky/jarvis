@@ -9,15 +9,14 @@ import './dashboard.css';
 import mark from './mark.svg?no-inline';
 import './style.css';
 
-type Page = 'dashboard' | 'chat';
-const currentPage = (): Page => location.hash === '#chat' ? 'chat' : 'dashboard';
+import { currentPage, navigate, PageLink, type Page } from './routes';
 
 const permissionTitle: Record<string, string> = { create_event: 'Create calendar event?', update_event: 'Move calendar event?', delete_event: 'Delete calendar event?', get_thread: 'Read Gmail thread?', search_threads: 'Search Gmail?', list_events: 'List primary calendar events?', search_events: 'Search primary calendar?' };
 const choiceLabels = { ALLOW_ONCE: 'Allow once', DENY_ONCE: 'Deny', ALLOW_TOOL_ALWAYS: 'Always allow this tool' };
 type Choice = keyof typeof choiceLabels;
 type Approval = { id: string; name: string; target: string; expiresAt: number; write?: boolean; local?: boolean; choices: Choice[] };
 type StreamEvent = { type: 'accepted' | 'done'; message: Message } | { type: 'delta'; text: string } | { type: 'error' | 'warning'; error: string };
-const request = (name: string, payload?: unknown) => fetch(`./api/${name}`, payload === undefined ? undefined : {
+const request = (name: string, payload?: unknown) => fetch(`/jarvis/api/${name}`, payload === undefined ? undefined : {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
 });
 async function requireOk(res: Response) {
@@ -28,8 +27,8 @@ async function requireOk(res: Response) {
 function WorkspaceHeader({ page }: { page: Page }) {
   return <header className="workspace-mast"><nav className="workspace-nav" aria-label="Workspace">
     <span className="workspace-brand"><img src={mark} alt="" width="22" height="22" /><span>JARVIS</span></span>
-    <a href="#dashboard" aria-current={page === 'dashboard' ? 'page' : undefined}>Dashboard</a>
-    <a href="#chat" aria-current={page === 'chat' ? 'page' : undefined}>Chat</a>
+    <PageLink to="dashboard" aria-current={page === 'dashboard' ? 'page' : undefined}>Dashboard</PageLink>
+    <PageLink to="chat" aria-current={page === 'chat' ? 'page' : undefined}>Chat</PageLink>
   </nav></header>;
 }
 
@@ -37,8 +36,9 @@ function App() {
   const [page, setPage] = useState(currentPage);
   useEffect(() => {
     const sync = () => { setPage(currentPage()); setFinding(false); };
-    window.addEventListener('hashchange', sync);
-    return () => window.removeEventListener('hashchange', sync);
+    const events = ['hashchange', 'popstate', 'workspace-navigation'];
+    events.forEach(event => window.addEventListener(event, sync));
+    return () => events.forEach(event => window.removeEventListener(event, sync));
   }, []);
   useEffect(() => { document.title = `${page === 'chat' ? 'Chat' : 'Dashboard'} · JARVIS`; }, [page]);
   const [view, setView] = useState<'loading' | 'locked' | 'chat' | 'unavailable' | 'denied'>('loading');
@@ -78,7 +78,7 @@ function App() {
   useEffect(() => {
     if (view !== 'chat') { setCards([]); setTarget(null); return; }
     let active = true;
-    const events = new EventSource('./api/events');
+    const events = new EventSource('/jarvis/api/events');
     const lock = () => { if (active) { events.close(); setMessages([]); setView('locked'); } };
     events.addEventListener('approvals', e => {
       if (active) setCards((JSON.parse(e.data) as Approval[]).filter(c => Number.isFinite(c.expiresAt) && c.expiresAt > Date.now()));
@@ -153,7 +153,7 @@ function App() {
     event.preventDefault();
     const text = draft.trim();
     if (!text || streaming.current) return;
-    if (page === 'dashboard') location.hash = 'chat';
+    if (page === 'dashboard') navigate('chat');
     streaming.current = true; setBusy(true); pin.current = true; setAway(false);
     setDraft(''); setPending(text); setReply(''); setAnswered(false); setError('');
     let accepted = false, completed = false;
@@ -193,7 +193,7 @@ function App() {
   const feedPrefix = draft ? `${draft}\n\n` : 'Summarize this article: ';
   function askAbout(url: string) {
     if (feedPrefix.length + url.length > 4000) return;
-    setDraft(feedPrefix + url); location.hash = 'chat';
+    setDraft(feedPrefix + url); navigate('chat');
   }
   const composerProps = { draft, busy, onChange: setDraft, onSubmit: send };
   return <div className="workspace">

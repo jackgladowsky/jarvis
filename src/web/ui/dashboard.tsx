@@ -43,9 +43,11 @@ function Scratchpad() {
   </div></section>;
 }
 
+import { PageLink } from './routes';
+
 export const Dashboard = memo(function Dashboard({ busy, approvals, children, onAsk, remaining }: { busy: boolean; approvals: number; children: ReactNode; onAsk: (url: string) => void; remaining: number }) {
   return <main className="home" aria-label="Dashboard"><div className="home-column">
-    <section><div className="home-chat-heading"><h2>Chat</h2>{(busy || approvals > 0) && <a href="#chat" role="status">{approvals ? 'Review approval' : 'Responding…'}</a>}</div>
+    <section><div className="home-chat-heading"><h2>Chat</h2>{(busy || approvals > 0) && <PageLink to="chat" role="status">{approvals ? 'Review approval' : 'Responding…'}</PageLink>}</div>
       {children}
     </section>
     <Feeds onAsk={onAsk} remaining={remaining} />

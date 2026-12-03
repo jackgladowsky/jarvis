@@ -60,7 +60,7 @@ const app = createServer(async (req, res) => {
   }
   if (req.url === '/jarvis/api/logout') { authenticated = false; return send({}); }
   const asset = /^\/jarvis\/assets\/([\w-]+\.(js|css|svg))$/.exec(req.url);
-  if (req.url !== '/jarvis/' && !asset) { res.writeHead(404).end(); return; }
+  if (!['/', '/chat', '/jarvis/'].includes(req.url) && !asset) { res.writeHead(404).end(); return; }
   if (!asset) documentReads++;
   const type = asset ? { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }[asset[2]] : 'text/html';
   try { const data = await readFile(join(dist, asset ? `assets/${asset[1]}` : 'index.html'));
@@ -68,7 +68,11 @@ const app = createServer(async (req, res) => {
   } catch { res.writeHead(500).end(); }
 });
 app.listen(0, '127.0.0.1'); await once(app, 'listening');
-const url = `http://127.0.0.1:${app.address().port}/jarvis/`;
+const baseURL = `http://127.0.0.1:${app.address().port}`;
+const legacy = process.env.UI_LEGACY_ROUTES === '1';
+const url = baseURL + (legacy ? '/jarvis/' : '/');
+const chatURL = legacy ? url + '#chat' : baseURL + '/chat';
+const dashboardURL = legacy ? url + '#dashboard' : url;
 const chrome = spawn(process.env.CHROME_BIN || 'google-chrome', ['--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--remote-debugging-port=0', `--user-data-dir=${profile}`, url], { stdio: 'ignore' });
 let socket;
 async function wait(fn) {
@@ -95,9 +99,9 @@ try {
   const size = (width, height, mobile = false) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
   await cdp('Runtime.enable'); await size(1280, 800); await shown('Workspace access');
   const links = await ev("Array.from(document.querySelectorAll('.workspace-nav a'), a => [a.textContent, a.href])");
-  assert.deepEqual(links, [['Dashboard', url + '#dashboard'], ['Chat', url + '#chat']]);
+  assert.deepEqual(links, [['Dashboard', dashboardURL], ['Chat', chatURL]]);
   const select = async name => {
-    await ev(`document.querySelector('.workspace-nav a[href="#${name.toLowerCase()}"]').click()`);
+    await ev(`Array.from(document.querySelectorAll('.workspace-nav a')).find(a => a.textContent === '${name}').click()`);
     await wait(() => ev(`document.querySelector('.workspace-nav [aria-current=page]').textContent === '${name}'`));
   };
   assert.equal(await ev("document.querySelector('.home')"), null); // gated even at the default URL
@@ -109,15 +113,15 @@ try {
   const widthOf = selector => ev(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().width`);
   await size(1920, 1000); assert.equal(await widthOf('.workspace'), 1920); assert.equal(await widthOf('.home'), 1920);
   await screenshot('wide-dashboard'); await size(1280, 800); await screenshot('desktop-dashboard');
-  await ev("document.querySelector('.feeds button').click()"); await wait(() => ev("location.hash === '#chat' && document.querySelector('.chat textarea').value.endsWith('https://example.test/story')"));
+  await ev("document.querySelector('.feeds button').click()"); await wait(() => ev(`location.href === '${chatURL}' && document.querySelector('.chat textarea').value.endsWith('https://example.test/story')`));
   assert.equal(chatPosts, 0); await select('Dashboard');
   await wait(() => subscribers.size); await ev("document.querySelector('.home .composer textarea').focus()");
   await ev("document.querySelector('.home .composer textarea').select()");
   await cdp('Input.insertText', { text: 'Let it expire' });
-  assert.equal(chatPosts, 0); assert.equal(await ev('location.hash'), '#dashboard');
+  assert.equal(chatPosts, 0); assert.equal(await ev('location.href'), dashboardURL);
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await shown('Let it expire'); assert.equal(await ev('location.hash'), '#chat'); assert.equal(chatPosts, 1);
+  await shown('Let it expire'); assert.equal(await ev('location.href'), chatURL); assert.equal(chatPosts, 1);
   await shown('Closes automatically'); await wait(() => ev("!document.querySelector('.permission')"));
   await shown('The request expired.'); assert.equal(decisionPosts, 0);
   await ev("document.querySelector('textarea').focus()"); await cdp('Input.insertText', { text: 'First message' }); await ev("document.querySelector('.send').click()");

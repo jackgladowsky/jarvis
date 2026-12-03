@@ -11,7 +11,7 @@ function useCard<T>(route: string, interval: number) {
       reading = true;
       setRefreshing(true);
       try {
-        const res = await fetch(`./api/${route}`, { method: force ? 'POST' : 'GET', signal: controller.signal });
+        const res = await fetch(`/jarvis/api/${route}`, { method: force ? 'POST' : 'GET', signal: controller.signal });
         if (!res.ok) throw Error();
         const result = await res.json();
         if (!controller.signal.aborted) { setData(result); setFailed(false); }
