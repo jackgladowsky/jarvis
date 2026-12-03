@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
+import { selectNativeTools } from '../src/native-tools.mjs';
 import { openRunSession } from '../src/pi-session.mjs';
 import { createOwnerNotes } from '../src/memory/owner-notes.mjs';
 
@@ -69,6 +70,21 @@ test('reload can rebuild the approved tool registry on the same conversation and
     assert.deepEqual(after.getActiveToolNames().sort(),['create_skill','jarvis_new']);
     assert.match(after.systemPrompt,/api-recipe/); assert.match(after.systemPrompt,/repeatable workflows and API recipes/);
   } finally { after.dispose(); }
+});
+
+test('Pi skill inventory guidance follows the host tool, not the JARVIS registry', async t => {
+  const config = await fixture(t);
+  // Exercise the real host-tool definition when the host mode permits it.
+  const host = selectNativeTools({ mode: 'host', workspace: config.cwd, record: async () => {} });
+  const lookup = { name:'search_skills', jarvisCapability:'skills', label:'Search', description:'fixture', parameters:{type:'object',properties:{}}, execute: async () => ({content:[]}) };
+  for (const tools of [[lookup], host, [lookup, ...host]]) {
+    const session = await openRunSession({ ...config, tools });
+    try {
+      assert.equal(session.systemPrompt.includes('<pi_skill_inventory>'), tools.some(t => t.name === 'jarvis_bash'));
+      if (tools.includes(lookup)) assert.match(session.systemPrompt, /JARVIS’s own registry/);
+      if (host.length && tools.includes(host[0])) assert.match(session.systemPrompt, /inspect the host read-only with jarvis_bash[\s\S]*~\/.agents\/skills[\s\S]*what a particular Pi session actually loaded/);
+    } finally { session.dispose(); }
+  }
 });
 
 test('the requested Codex model and high reasoning reach the Pi session', async t => {
