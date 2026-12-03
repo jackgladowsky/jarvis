@@ -24,6 +24,8 @@ test('empty run inherits neither coding tools nor project instructions', async t
   const session = await openRunSession(await fixture(t));
   try {
     assert.deepEqual(session.getActiveToolNames(), []);
+    assert.match(session.systemPrompt, /<role>[\s\S]*?<\/role>\s*<authority>[\s\S]*?<\/authority>/);
+    assert.doesNotMatch(session.systemPrompt, /<(?:skills|memory|examples|tool_discovery|private_mail|private_calendar|public_search)>/);
     assert.doesNotMatch(session.systemPrompt, /project-instruction-canary|workspace-voice-canary/);
   } finally { session.dispose(); }
 });
@@ -48,7 +50,9 @@ test('only the trusted working-note editor enables proactive note maintenance', 
   const session = await openRunSession({ ...config, ownerNotes, tools: [ownerNotes.tool] });
   try {
     assert.deepEqual(session.getActiveToolNames(), ['update_memory']);
-    assert.match(session.systemPrompt, /Use update_memory proactively/);
+    assert.match(session.systemPrompt, /<memory>\s*Start with the supplied MEMORY\.md[\s\S]*Use update_memory proactively[\s\S]*?<\/memory>/);
+    assert.match(session.systemPrompt, /<examples>[\s\S]*short deploy summaries[\s\S]*?<\/examples>/);
+    assert.doesNotMatch(session.systemPrompt, /create_skill|search_memory/);
     assert.doesNotMatch(session.systemPrompt, /feature is read-only/);
   } finally { session.dispose(); }
 });
