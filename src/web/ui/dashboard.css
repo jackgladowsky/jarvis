@@ -1,7 +1,7 @@
 .home { min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr); gap: clamp(18px, 3vw, 64px); align-content: start; padding: 16px var(--pad) max(24px, env(safe-area-inset-bottom)); }
 .home-column { display: grid; gap: 26px; min-width: 0; align-content: start; }
 .home h2 { margin: 0 0 8px 2px; color: var(--muted); font: 12px/1.4 var(--mono); letter-spacing: .075em; text-transform: uppercase; }
-.home-panel { background: var(--surface); border-radius: 16px; padding: clamp(14px, 1.4vw, 24px); }
+.home-panel { background: var(--surface); border-radius: var(--corner); padding: clamp(14px, 1.4vw, 24px); }
 .home-panel small { font-size: 11px; color: var(--secondary); }
 .home-chat-heading { display: flex; align-items: baseline; justify-content: space-between; }
 .home-chat-heading a { font-size: 12px; }
