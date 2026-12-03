@@ -127,7 +127,9 @@ try {
   await ev("document.querySelector('textarea').focus()"); await cdp('Input.insertText', { text: 'First message' }); await ev("document.querySelector('.send').click()");
   await shown('Search Gmail?'); await shown('<sample target>'); await ev("Array.from(document.querySelectorAll('.permission button')).find(b => b.textContent === 'Deny').click()");
   await wait(() => ev("document.querySelector('.streaming .code-block pre code')?.textContent === 'const tag = \"<b>\";' && document.querySelector('.streaming strong')?.textContent === 'formatted reply'"));
-  await ev("document.querySelector('.composer textarea').focus()"); await cdp('Input.insertText', { text: 'Unsent draft' });
+  await ev("document.querySelector('.chat .composer textarea').focus()");
+  assert.equal(await ev("getComputedStyle(document.activeElement.closest('.composer')).boxShadow"), 'none');
+  await cdp('Input.insertText', { text: 'Unsent draft' });
   await select('Dashboard'); await shown('Responding…');
   assert.equal(await ev("document.querySelector('.home .composer textarea').value"), 'Unsent draft');
   assert.equal(await ev("document.querySelector('.home .send').disabled"), true);

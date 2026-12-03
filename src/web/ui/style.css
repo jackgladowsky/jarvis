@@ -138,9 +138,8 @@ time { color: var(--secondary); font-size: 10px; }
 .dock-wrap { padding-top: 1px; }
 .dock { position: relative; padding-block: 6px max(16px, env(safe-area-inset-bottom)); }
 .composer { display: flex; align-items: flex-end; gap: 12px; border: 1px solid var(--line); border-radius: var(--corner); background: var(--ink); padding: 7px 8px 7px 18px; }
-.composer:focus-within { box-shadow: 0 0 0 2px var(--copper); }
+.home .composer:focus-within { box-shadow: 0 0 0 2px var(--copper); }
 .chat .composer { border-color: transparent; background: var(--raised); }
-.chat .composer:focus-within { box-shadow: inset 2px 0 var(--copper); }
 .composer textarea { flex: 1; width: 100%; min-width: 0; border: none; outline: none; background: transparent; resize: none; field-sizing: content; min-height: 38px; max-height: min(26dvh, 160px); padding: 8px 0; font: 16px/1.45 var(--prose); }
 .composer textarea::placeholder { color: var(--secondary); }
 .send, .primary { background: var(--copper); color: var(--ink); transition: background .15s, transform .15s; }
