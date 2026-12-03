@@ -37,6 +37,7 @@ test('only the main chat’s trusted recall definition adds search_memory and re
   try {
     assert.deepEqual(session.getActiveToolNames(), ['search_memory']);
     assert.match(session.systemPrompt, /use search_memory before guessing/);
+    assert.match(session.systemPrompt, /check the working notes supplied with the current conversation first[\s\S]*Use conversation search, when available, for what’s missing/);
   } finally { session.dispose(); }
 });
 
