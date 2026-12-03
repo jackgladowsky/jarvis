@@ -61,7 +61,7 @@ The gateway trusts the exact identity injected by Tailscale Serve only on its pr
 
 ## Customize and roll back
 
-The legacy Glance bar still links Dashboard, Chat, Planner and Operations. Its destinations and styles live in `deploy/glance/assets/workspace-bar.{js,css}`; native JARVIS bundles the visual styles only. For legacy bar changes, install the updated assets into `$home/assets`. Keep the corresponding page slugs in `glance.yml`. Extra local Glance pages appear in a secondary dashboard menu.
+The legacy Glance bar still links Dashboard, Chat, Planner and Operations. Its destinations and styles live in `deploy/glance/assets/workspace-bar.{js,css}`; the native workspace has its own fluid layout and does not import Glance’s styles. For legacy bar changes, install the updated assets into `$home/assets`. Keep the corresponding page slugs in `glance.yml`. Extra local Glance pages appear in a secondary dashboard menu.
 
 **Check tab flicker after a Glance upgrade:** in Chrome DevTools Performance, enable screenshots and throttle the network, then record a Planner → Operations click at desktop and mobile widths. The first painted frame should already have the JARVIS bar, not Glance’s native header or bottom menu; widgets should appear without sliding or fading in. A real slow load can still show the loading indicator. In Network, the page-content preload should be reused, not followed by a second transfer for the same widgets.
 

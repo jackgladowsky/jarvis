@@ -104,7 +104,10 @@ try {
   await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
   await ev("document.querySelector('form button').click()"); await wait(() => ev("!!document.querySelector('.home #scratchpad')"));
   await ev("document.querySelector('#scratchpad').focus()"); await cdp('Input.insertText', { text: 'Device-local fixture' });
-  await shown('Hacker News'); await shown('Not mounted'); await screenshot('desktop-dashboard');
+  await shown('Hacker News'); await shown('Not mounted');
+  const widthOf = selector => ev(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().width`);
+  await size(1920, 1000); assert.equal(await widthOf('.workspace'), 1920); assert.equal(await widthOf('.home'), 1920);
+  await screenshot('wide-dashboard'); await size(1280, 800); await screenshot('desktop-dashboard');
   await ev("document.querySelector('.feeds button').click()"); await wait(() => ev("location.hash === '#chat' && document.querySelector('.chat textarea').value.endsWith('https://example.test/story')"));
   assert.equal(chatPosts, 0); await select('Dashboard');
   await wait(() => subscribers.size); await ev("document.querySelector('.home .composer textarea').focus()");
@@ -141,6 +144,10 @@ try {
   await ev("document.querySelector('.assistant:last-child summary').click()"); await shown('Answered without calling tools');
   await ev("document.querySelector('.assistant:last-child summary').click()");
   await wait(() => subscribers.size); await delay(240); await screenshot('desktop-chat');
+  const desktopLane = await widthOf('.dock'); await size(1920, 1000);
+  assert.equal(await widthOf('.chat'), 1920); assert.ok(await widthOf('.dock') > desktopLane);
+  assert.ok(await widthOf('.thread') < await widthOf('.chat'));
+  await screenshot('wide-chat'); await size(1280, 800);
   for (let i = 0; i < 24; i++) {
     const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); m.activity = { count: 1, durationMs: 1380, tools: [{ name: 'search_memory', status: 'done' }] }; messages.push(m);
     for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(m)}\n\n`);

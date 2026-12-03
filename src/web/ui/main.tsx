@@ -6,7 +6,6 @@ import type { Message } from './conversation';
 import { Dashboard } from './dashboard';
 import { Composer } from './composer';
 import './dashboard.css';
-import '../../../deploy/glance/assets/workspace-bar.css';
 import mark from './mark.svg?no-inline';
 import './style.css';
 
