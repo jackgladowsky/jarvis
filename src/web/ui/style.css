@@ -74,7 +74,6 @@ time { color: var(--secondary); font-size: 10px; }
 .assistant .message-text > :is(p, ul, ol, blockquote) { max-width: 82ch; }
 .message-text { font: 15.5px/1.65 var(--prose); overflow-wrap: anywhere; }
 .user { align-self: flex-end; max-width: min(85%, 66ch); }
-.user .message-meta { text-align: end; }
 .user .message-text { white-space: pre-wrap; }
 .message-text > * { margin: 0 0 .65em; }
 .message-text > :last-child, .message-text li > :last-child { margin-bottom: 0; }
@@ -108,10 +107,12 @@ time { color: var(--secondary); font-size: 10px; }
 .copy { margin: 3px 0 0 -5px; min-width: 32px; min-height: 30px; color: var(--secondary); font-size: 11px; }
 .copy svg { width: 13px; height: 13px; }
 .copy span:empty { display: none; }
-.message-meta summary { width: fit-content; list-style: none; cursor: pointer; padding-block: 4px; line-height: 1; }
+.message-footer { display: flex; align-items: flex-start; gap: 4px; margin-top: 2px; }
+.message-footer > .copy { flex: none; margin: 0 0 0 auto; min-height: 32px; }
+.message-meta { text-align: end; }
+.message-meta summary { display: flex; align-items: center; justify-content: flex-end; min-height: 32px; list-style: none; cursor: pointer; white-space: nowrap; }
 .message-meta summary::-webkit-details-marker { display: none; }
 .message-meta summary:is(:hover, :focus-visible) time { text-decoration: underline; }
-.user .message-meta summary { margin-inline-start: auto; }
 .activity { min-width: 0; max-width: min(100%, 48ch); color: var(--muted); font-size: 12px; }
 .activity summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 7px; min-height: 32px; border-radius: 4px; }
 .activity summary::-webkit-details-marker { display: none; }

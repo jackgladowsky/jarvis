@@ -142,6 +142,8 @@ try {
   assert.equal(clipboard.result.value, 'const tag = "<b>";');
   assert.equal(await ev("document.querySelector('.thread .activity, .thread .byline, .thread .date-line')"), null);
   assert.ok(await ev("Array.from(document.querySelectorAll('.thread .message')).every(el => el.firstElementChild.matches('.message-text') && el.lastElementChild.querySelector('summary time[datetime]') && !el.innerText.includes('Reply'))"));
+  await cdp('Runtime.evaluate', { expression: `document.querySelector('.user .message-footer > .copy').click()`, userGesture: true });
+  await wait(() => ev(`document.querySelector('.user .message-footer > .copy').ariaLabel === 'Copied'`));
   await ev("document.querySelector('.user .message-meta summary').click(); document.querySelector('.user .reply-link').click()"); await shown('Reply to you');
   await ev("document.querySelector('[aria-label=\"Cancel reply\"]').click()");
   await wait(() => subscribers.size); await delay(240); await screenshot('desktop-chat');
@@ -158,13 +160,18 @@ try {
     for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(m)}\n\n`);
   }
   const toolsBelowChat = () => ev("document.querySelector('.chat').firstElementChild.matches('.scroll') && document.querySelector('.find-button').getBoundingClientRect().top >= document.querySelector('.chat .composer').getBoundingClientRect().bottom");
-  await shown('Note 23.'); await ev("document.querySelector('.thread article:last-child .activity summary').click()"); await shown('Search conversation history');
+  const inlineFooter = () => ev(`Array.from(document.querySelectorAll('.thread .message-footer')).every(footer => {
+    const rect = s => footer.querySelector(s)?.getBoundingClientRect();
+    const copy = rect('.copy'), time = rect('.message-meta summary'), activity = rect('.activity summary');
+    return copy.right <= time.left && Math.abs(copy.top - time.top) < 1 && (!activity || (activity.right <= copy.left && Math.abs(activity.top - time.top) < 1));
+  })`);
+  await shown('Note 23.'); assert.ok(await inlineFooter()); await ev("document.querySelector('.thread article:last-child .activity summary').click()"); await shown('Search conversation history');
   await ev("document.querySelector('.thread article:last-child .activity summary').click()"); assert.ok(await toolsBelowChat());
   await size(280, 700, true);
   assert.equal(await widthOf('.dock'), await ev("document.querySelector('.chat').clientWidth"));
   assert.equal(await ev("document.querySelector('.workspace-nav a:last-child').getBoundingClientRect().right <= document.querySelector('.workspace-nav').getBoundingClientRect().right"), true);
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
-  await size(390, 844, true); assert.ok(await chatAligned()); assert.ok(await toolsBelowChat()); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await size(390, 844, true); assert.ok(await inlineFooter()); assert.ok(await chatAligned()); assert.ok(await toolsBelowChat()); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await ev("document.querySelector('.find-button').click()"); await shown('Find a message');
   await cdp('Input.insertText', { text: 'Note 3.' }); await wait(() => ev("document.querySelectorAll('.results button').length === 1"));
   await ev("document.querySelector('.results button').click()"); await wait(() => ev("document.activeElement?.textContent.includes('Note 3.') && !document.querySelector('dialog')"));

@@ -50,7 +50,7 @@ const elements: Components = {
 export const RichText = memo(function RichText({ text }: { text: string }) {
   return <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']} urlTransform={url => /^https?:\/\//i.test(url) ? url : undefined} components={elements}>{text}</Markdown>;
 });
-function CopyButton({ text, kind = 'reply' }: { text: string; kind?: 'reply' | 'code' }) {
+function CopyButton({ text, kind = 'reply' }: { text: string; kind?: 'reply' | 'message' | 'code' }) {
   const [state, set] = useState<'idle' | 'copied' | 'error'>('idle');
   useEffect(() => { if (state !== 'idle') { const timer = setTimeout(() => set('idle'), 1800); return () => clearTimeout(timer); } }, [state]);
   const label = state === 'copied' ? 'Copied' : state === 'error' ? 'Couldn’t copy' : `Copy ${kind}`;
@@ -76,12 +76,14 @@ const Entry = memo(function Entry({ m, onReply }: { m: Message; onReply: (m: Mes
   const author = m.role === 'assistant' ? 'Jarvis' : 'You';
   return <article id={`message-${m.id}`} tabIndex={-1} aria-label={author} className={`message ${m.role}`}>
     <div className="message-text">{m.role === 'assistant' ? <RichText text={m.text} /> : m.text}</div>
-    {m.role === 'assistant' && m.activity && m.activity.count > 0 && <ReplyActivity activity={m.activity} />}
-    <details className="message-meta"><summary title={`${dayLabel(m)} · Message actions`} aria-label={`${author}, ${dayLabel(m)}, ${clock.format(new Date(m.time))}. Message actions`}><Clock time={m.time} /></summary>
-      {m.replyTo && <small className="reply-reference">Reply to message #{m.replyTo}</small>}
-      <button className="reply-link" onClick={e => { e.currentTarget.closest('details')!.open = false; onReply(m); }}>Reply</button>
-      {m.role === 'assistant' && <CopyButton text={m.text} />}
-    </details>
+    <footer className="message-footer">
+      {m.role === 'assistant' && m.activity && m.activity.count > 0 && <ReplyActivity activity={m.activity} />}
+      <CopyButton text={m.text} kind={m.role === 'assistant' ? 'reply' : 'message'} />
+      <details className="message-meta"><summary title={`${dayLabel(m)} · Message actions`} aria-label={`${author}, ${dayLabel(m)}, ${clock.format(new Date(m.time))}. Message actions`}><Clock time={m.time} /></summary>
+        {m.replyTo && <small className="reply-reference">Reply to message #{m.replyTo}</small>}
+        <button className="reply-link" onClick={e => { e.currentTarget.closest('details')!.open = false; onReply(m); }}>Reply</button>
+      </details>
+    </footer>
   </article>;
 });
 export const Entries = memo(function Entries({ messages, onReply }: { messages: Message[]; onReply: (m: Message) => void }) {
