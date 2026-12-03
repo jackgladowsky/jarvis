@@ -2,6 +2,16 @@
 
 **Design proposal, not a shipped feature.** Jack talks to one assistant. “Compare these two plans and get back to me” should leave the chat free for “what time is it?” A comparison started now and one scheduled for Friday use the same kind of worker. The difference is when the coordinator starts it, not its personality or permissions.
 
+## Decision: one worker, three triggers
+
+Use the same JARVIS model, `SOUL.md`, skill library, and tool catalog for every assignment. No researcher, coder, or inbox persona. Add a short worker instruction: work in your own session, report back to the originating thread, and keep routine progress quiet. The same approval rules apply as in main Chat. A worker acts under the grant for its assignment, not a fabricated interactive owner turn; a timer or worker report cannot grant access.
+
+- **`spawn_task(assignment, trigger)`**: `now` starts background work as capacity allows; `once` schedules one occurrence; `recurring` starts a fresh run per occurrence. For a homework reminder, persist the notification separately from any context lookup so a failed lookup cannot suppress it. For a 7 AM inbox digest, record the local timezone and revocable mailbox grant; advance the digest cursor only after successful publication.
+- **`report_to_parent(status, message, artifacts?)`**: `progress` records a quiet milestone; `blocked` asks for a decision or approval; `done` returns the result. The coordinator verifies the report belongs to the task and publishes it without interrupting an active reply. A reported blocker is not itself an approval control.
+- **Long projects**: checkpoint the objective, repo/base revision, branch, tests, artifacts, and next step on the task. Resume from that checkpoint rather than copying a worker transcript into main Chat. A prepared patch is not permission to push or deploy.
+
+First milestone: spawn an immediate task, keep Chat responsive, receive its result, and support cancellation and checkpointed resume. Add one-shot and recurring scheduling on the same interface afterward.
+
 ## Starting work without holding the chat open
 
 Answer brief requests directly. Delegate when Jack asks for background work, a check belongs in the future, or an independent piece of work would otherwise hold up the conversation. Jack shouldn't have to select a worker, learn a command, or supply a run ID.
