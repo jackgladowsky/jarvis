@@ -108,7 +108,7 @@ time { color: var(--secondary); font-size: 10px; }
 .copy svg { width: 13px; height: 13px; }
 .copy span:empty { display: none; }
 .message-footer { display: flex; align-items: flex-start; gap: 4px; margin-top: 2px; }
-.message-footer > .copy { flex: none; margin: 0 0 0 auto; min-height: 32px; }
+.message-footer > .copy { flex: none; margin: 0; min-height: 32px; }
 .message-meta { text-align: end; }
 .message-meta summary { display: flex; align-items: center; justify-content: flex-end; min-height: 32px; list-style: none; cursor: pointer; white-space: nowrap; }
 .message-meta summary::-webkit-details-marker { display: none; }

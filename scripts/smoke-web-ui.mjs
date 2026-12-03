@@ -163,7 +163,8 @@ try {
   const inlineFooter = () => ev(`Array.from(document.querySelectorAll('.thread .message-footer')).every(footer => {
     const rect = s => footer.querySelector(s)?.getBoundingClientRect();
     const copy = rect('.copy'), time = rect('.message-meta summary'), activity = rect('.activity summary');
-    return copy.right <= time.left && Math.abs(copy.top - time.top) < 1 && (!activity || (activity.right <= copy.left && Math.abs(activity.top - time.top) < 1));
+    const adjacent = (a, b) => b.left >= a.right && b.left - a.right <= 8 && Math.abs(a.top - b.top) < 1;
+    return adjacent(copy, time) && (activity ? adjacent(activity, copy) : Math.abs(copy.left - footer.getBoundingClientRect().left) < 1);
   })`);
   await shown('Note 23.'); assert.ok(await inlineFooter()); await ev("document.querySelector('.thread article:last-child .activity summary').click()"); await shown('Search conversation history');
   await ev("document.querySelector('.thread article:last-child .activity summary').click()"); assert.ok(await toolsBelowChat());
