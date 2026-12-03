@@ -108,7 +108,7 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
     const token = (req.headers.cookie ?? '').split(';').map(c => c.trim()).find(c => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
     const authorized = () => Boolean(tailscaleLogin) || (sessions.get(token) ?? 0) > Date.now();
     if (!authorized()) return send(res, 401, { error: 'Sign in to continue.' });
-    if (method === 'GET' && url === `${api}feeds`) return send(res, 200, await feeds());
+    if ((method === 'GET' || method === 'POST') && url === `${api}feeds`) return send(res, 200, await feeds(method === 'POST'));
     if (method === 'GET' && url === `${api}system`) return send(res, 200, await system());
     if (!tailscaleLogin && method === 'POST' && url === `${api}logout`) {
       sessions.delete(token);

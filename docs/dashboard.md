@@ -4,7 +4,7 @@ The private `/jarvis/` URL opens the native Dashboard. Dashboard and Chat (`#cha
 
 ### Feeds and System
 
-`GET /jarvis/api/feeds` and `GET /jarvis/api/system` use the same authenticated read boundary as history. Feeds is a five-story mix from Hacker News, Ars Technica, selfh.st and GamingOnLinux. Only fixed RSS endpoints are fetched, on demand, with a 10-minute server cache (one-minute retry on partial failure). Story links open externally; **Ask Jarvis** inserts the URL in the draft, never sends or fetches the article. Source configuration is in `src/dashboard/feeds.mjs`.
+`GET /jarvis/api/feeds` and `GET /jarvis/api/system` use the same authenticated read boundary as history. Feeds is a five-story mix from Hacker News, Ars Technica, selfh.st and GamingOnLinux. Only fixed RSS endpoints are fetched, on demand, with a 10-minute server cache (one-minute retry on partial failure). The visible Feeds card checks every 15 minutes. **Refresh** rechecks the RSS sources immediately via a same-origin authenticated `POST /jarvis/api/feeds`, bypassing the cache; concurrent requests share one fetch. Story links open externally; **Ask Jarvis** inserts the URL in the draft, never sends or fetches the article. Source configuration is in `src/dashboard/feeds.mjs`.
 
 System shows host one-minute load average against available cores (not CPU utilization), RAM, and used/total disk capacity for the three configured Linux mount points. An absent mount reads **Not mounted**, not the parent filesystem’s usage. Visible dashboards poll system stats every 15 seconds. These cards need the updated HTTP backend: coordinate an idle restart before publishing this UI.
 

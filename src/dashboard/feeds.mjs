@@ -70,5 +70,5 @@ export function createFeeds({ read = download, now = Date.now } = {}) {
     cache = { items, missing: missing.sort() }; until = now() + (missing.length ? 60_000 : 600_000);
     return cache;
   }
-  return () => now() < until ? cache : (pending ??= refresh().finally(() => { pending = undefined; }));
+  return (force = false) => pending ?? (!force && now() < until ? cache : (pending = refresh().finally(() => { pending = undefined; })));
 }

@@ -21,6 +21,9 @@ test('headlines represent every working source, bound five, coalesce and cache r
   assert.deepEqual(a,b); assert.equal(calls, 4); assert.equal(a.items.length, 5);
   assert.deepEqual(new Set(a.items.map(row => row.source)), new Set(['Hacker News','Ars Technica','selfh.st','GamingOnLinux']));
   await feeds(); assert.equal(calls, 4);
+  now = 1000; const [forced, concurrent] = await Promise.all([feeds(true), feeds()]);
+  assert.strictEqual(forced, concurrent); assert.equal(calls, 8); assert.deepEqual(forced.missing, ['selfh.st']);
+  assert.strictEqual(await feeds(), forced); assert.equal(calls, 8);
   now = 600001; const partial = await feeds(); assert.deepEqual(partial.missing, ['selfh.st']); assert.equal(partial.items.length, 5);
 });
 test('disk capacity is read only for exact mounted paths; missing mounts never inherit root figures', async () => {

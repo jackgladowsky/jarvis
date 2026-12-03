@@ -14,6 +14,8 @@
 .month-heading { font-size: 13px; margin-bottom: 10px; }.month-heading span { flex: 1; }.month-heading button { min-width: 30px; min-height: 30px; color: var(--muted); font-size: 18px; }
 .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); align-items: center; text-align: center; font: 12px/2.3 var(--mono); color: var(--muted); }
 .month-grid [aria-current=date] { color: var(--copper); background: var(--raised); border-radius: 4px; }
+.feed-heading { display: flex; align-items: baseline; justify-content: space-between; }
+.feed-heading button { color: var(--copper); padding: 4px 8px; font-size: 12px; }.feed-heading button:disabled { color: var(--muted); }
 .feeds, .system-card { font-size: 13px; }
 .feeds article { display: flex; align-items: center; gap: 10px; padding-block: 10px; }
 .feeds article + article { margin-top: 6px; border-top: 1px solid var(--hairline); }

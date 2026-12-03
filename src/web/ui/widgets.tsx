@@ -1,25 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 function useCard<T>(route: string, interval: number) {
   const [data, setData] = useState<T | null>(null), [failed, setFailed] = useState(false);
+  const manual = useRef<() => void>(() => {});
+  const [refreshing, setRefreshing] = useState(false);
   useEffect(() => {
     const controller = new AbortController(); let reading = false;
-    async function refresh() {
+    async function refresh(force = false) {
       if (document.hidden || reading) return;
       reading = true;
+      setRefreshing(true);
       try {
-        const res = await fetch(`./api/${route}`, { signal: controller.signal });
+        const res = await fetch(`./api/${route}`, { method: force ? 'POST' : 'GET', signal: controller.signal });
         if (!res.ok) throw Error();
         const result = await res.json();
         if (!controller.signal.aborted) { setData(result); setFailed(false); }
-      } catch { if (!controller.signal.aborted) { setFailed(true); setData(null); } }
-      finally { reading = false; }
+      } catch { if (!controller.signal.aborted) { setFailed(true); if (route !== 'feeds') setData(null); } }
+      finally { reading = false; if (!controller.signal.aborted) setRefreshing(false); }
     }
-    void refresh(); const timer = window.setInterval(refresh, interval);
-    document.addEventListener('visibilitychange', refresh);
-    return () => { clearInterval(timer); controller.abort(); document.removeEventListener('visibilitychange', refresh); };
+    const poll = () => void refresh();
+    manual.current = () => void refresh(true);
+    poll(); const timer = window.setInterval(poll, interval);
+    document.addEventListener('visibilitychange', poll);
+    return () => { clearInterval(timer); controller.abort(); document.removeEventListener('visibilitychange', poll); };
   }, [route, interval]);
-  return { data, failed };
+  return { data, failed, refreshing, refresh: () => manual.current() };
 }
 
 type Feed = { items: { title: string; source: string; url: string; time: number | null }[]; missing: string[] };
@@ -28,12 +33,15 @@ function age(time: number) {
   return minutes < 1 ? 'now' : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes/60)}h` : `${Math.floor(minutes/1440)}d`;
 }
 export function Feeds({ onAsk, remaining }: { onAsk: (url: string) => void; remaining: number }) {
-  const { data, failed } = useCard<Feed>('feeds', 60_000);
-  return <section><h2>Feeds</h2><div className="home-panel feeds">
+  const { data, failed, refreshing, refresh } = useCard<Feed>('feeds', 15 * 60_000);
+  return <section><div className="feed-heading"><h2>Feeds</h2>
+    <button type="button" onClick={refresh} disabled={refreshing} aria-label="Refresh feeds">{refreshing ? 'Refreshing…' : 'Refresh'}</button>
+  </div><div className="home-panel feeds" aria-busy={refreshing}>
     {!data ? (failed ? 'Feeds unavailable' : 'Loading…') : <>
       {data.items.map(row => <article key={row.url}><div><a className="headline" href={row.url} target="_blank" rel="noreferrer noopener">{row.title}</a>
         <small>{row.source}{row.time !== null && <> · <time dateTime={new Date(row.time).toISOString()}>{age(row.time)}</time></>}</small></div>
         <button disabled={row.url.length > remaining} onClick={() => onAsk(row.url)} title={row.url.length > remaining ? 'Not enough room in the chat draft' : 'Add link to chat draft'}>Ask Jarvis</button></article>)}
+      {failed && <small role="status">Refresh failed. Showing previous headlines.</small>}
       {data.missing.length > 0 && <small>Unavailable: {data.missing.join(', ')}</small>}
     </>}
   </div></section>;
