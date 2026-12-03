@@ -3,8 +3,6 @@ import { SaxesParser } from 'saxes';
 const sources = new Map([
   ['Hacker News', 'https://news.ycombinator.com/rss'],
   ['Ars Technica', 'https://feeds.arstechnica.com/arstechnica/index'],
-  ['selfh.st', 'https://selfh.st/rss/'],
-  ['GamingOnLinux', 'https://www.gamingonlinux.com/article_rss.php'],
 ]);
 
 // Only these RSS fields leave the server. Never render descriptions or load enclosures.
@@ -16,7 +14,7 @@ export function parseFeed(xml, source) {
     path.push(name);
     if (path.length > 64) throw Error('Excessive nesting');
     if (path.length === 3 && path.join('/') === 'rss/channel/item') item = {};
-    if (item && path.length === 4 && ['title','link','pubDate'].includes(name)) { field = name; item[field] = ''; }
+    if (item && path.length === 4 && ['title','link','pubDate','slash:comments'].includes(name)) { field = name; item[field] = ''; }
   });
   const text = value => { if (field && path.length === 4) item[field] = (item[field] + value).slice(0, 4096); };
   parser.on('text', text); parser.on('cdata', text);
@@ -27,7 +25,7 @@ export function parseFeed(xml, source) {
       const url = URL.parse(item.link?.trim());
       if (title && rows.length < 100 && url && /^https?:$/.test(url.protocol) && !url.username && !url.password && url.href.length <= 2000) {
         const time = Date.parse(item.pubDate);
-        rows.push({ source, title, url: url.href, time: Number.isFinite(time) ? time : null });
+        rows.push({ source, title, url: url.href, time: Number.isFinite(time) ? time : null, comments: Number(item['slash:comments']) || 0 });
       }
       item = undefined;
     }
@@ -35,7 +33,9 @@ export function parseFeed(xml, source) {
   });
   parser.write(xml).close();
   if (!rows.length) throw Error('No usable headlines');
-  return rows.sort((a,b) => (b.time ?? 0) - (a.time ?? 0));
+  // HN publishes in front-page rank order. Ars exposes discussion counts, not page views.
+  if (source === 'Ars Technica') rows.sort((a,b) => b.comments - a.comments || (b.time ?? 0) - (a.time ?? 0));
+  return rows.map(({ comments, ...headline }) => headline);
 }
 
 async function download(url) {
@@ -51,22 +51,33 @@ async function download(url) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createFeeds({ read = download, now = Date.now } = {}) {
-  let cache, until = 0, pending;
+export function createFeeds({ read = download, now = Date.now, random = Math.random } = {}) {
+  let cache, until = 0, pending, round = 0;
+  const lastShown = new Map();
   async function refresh() {
     const missing = [];
     const lists = await Promise.all([...sources].map(async ([name, url]) => {
       try { return parseFeed(await read(url), name); }
       catch { missing.push(name); return []; }
     }));
-    const items = [], seen = new Set();
-    function add(row) {
-      if (!row || seen.has(row.url) || items.length === 5) return;
-      seen.add(row.url); items.push(row);
+    const items = [], seen = new Set(), counts = new Map();
+    // Represent both sources, then favor unseen URLs and least-recent repeats.
+    // Within equally fresh choices, balance the mix and weight higher ranks.
+    const candidates = lists.flatMap(list => list.slice(0, 20).map((row, rank) => ({ row,
+      last: lastShown.get(row.url) ?? 0, priority: -Math.log(1 - random()) * (rank + 1) })));
+    const count = source => counts.get(source) ?? 0;
+    while (items.length < 5) {
+      const best = candidates.filter(c => !seen.has(c.row.url)).sort((a,b) =>
+        Number(count(a.row.source) > 0) - Number(count(b.row.source) > 0) || a.last - b.last ||
+        count(a.row.source) - count(b.row.source) || a.priority - b.priority)[0];
+      if (!best) break;
+      items.push(best.row); seen.add(best.row.url); counts.set(best.row.source, count(best.row.source) + 1);
     }
-    // Reserve a slot for each healthy source before filling with the newest stories.
-    for (const list of lists) add(list.find(row => !seen.has(row.url)));
-    lists.flat().sort((a,b) => (b.time ?? 0) - (a.time ?? 0)).forEach(add);
+    if (items.length) {
+      round++;
+      for (const url of seen) lastShown.set(url, round);
+      for (const [url, last] of lastShown) if (round - last >= 8) lastShown.delete(url);
+    }
     cache = { items, missing: missing.sort() }; until = now() + (missing.length ? 60_000 : 600_000);
     return cache;
   }

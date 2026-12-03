@@ -10,21 +10,28 @@ test('RSS accepts plain headline fields only, rejects DTD and unusable links', (
   assert.deepEqual(parseFeed(xml, 'Sample'), [{ source:'Sample', title:'News & updates', url:'https://news.example/post', time:1704067200000 }]);
   assert.throws(() => parseFeed('<!DOCTYPE rss>' + xml, 'Sample'));
 });
-test('headlines represent every working source, bound five, coalesce and cache reads', async () => {
+test('popularity follows HN feed order and Ars discussion count, not publication order', () => {
+  const xml = rss(item('https://ex.test/front') + item('https://ex.test/discussed').replace('</item>', '<slash:comments>42</slash:comments></item>'));
+  assert.equal(parseFeed(xml, 'Ars Technica')[0].url, 'https://ex.test/discussed');
+  assert.equal(parseFeed(xml, 'Hacker News')[0].url, 'https://ex.test/front');
+});
+test('mix both sources, rotate away from recent links, coalesce and cache reads', async () => {
   let calls = 0, now = 0;
   const feeds = createFeeds({ now: () => now, read: async url => {
     calls++;
-    if (now && url.includes('selfh.st')) throw Error('offline');
-    return rss(item(url + '/a') + item(url + '/b'));
+    if (now > 600000 && url.includes('arstechnica')) throw Error('offline');
+    return rss(Array.from({length: 12}, (_, i) => item(`${url}/${i}`)).join(''));
   } });
   const [a,b] = await Promise.all([feeds(), feeds()]);
-  assert.deepEqual(a,b); assert.equal(calls, 4); assert.equal(a.items.length, 5);
-  assert.deepEqual(new Set(a.items.map(row => row.source)), new Set(['Hacker News','Ars Technica','selfh.st','GamingOnLinux']));
-  await feeds(); assert.equal(calls, 4);
+  assert.deepEqual(a,b); assert.equal(calls, 2); assert.equal(a.items.length, 5);
+  assert.deepEqual(new Set(a.items.map(row => row.source)), new Set(['Hacker News','Ars Technica']));
+  await feeds(); assert.equal(calls, 2);
   now = 1000; const [forced, concurrent] = await Promise.all([feeds(true), feeds()]);
-  assert.strictEqual(forced, concurrent); assert.equal(calls, 8); assert.deepEqual(forced.missing, ['selfh.st']);
-  assert.strictEqual(await feeds(), forced); assert.equal(calls, 8);
-  now = 600001; const partial = await feeds(); assert.deepEqual(partial.missing, ['selfh.st']); assert.equal(partial.items.length, 5);
+  assert.strictEqual(forced, concurrent); assert.equal(calls, 4); assert.deepEqual(forced.missing, []);
+  assert.equal(new Set([...forced.items, ...a.items].map(x => x.url)).size, 10);
+  assert.strictEqual(await feeds(), forced); assert.equal(calls, 4);
+  now = 901000; const partial = await feeds(); assert.deepEqual(partial.missing, ['Ars Technica']); assert.equal(partial.items.length, 5);
+  assert.ok(partial.items.every(x => x.source === 'Hacker News'));
 });
 test('disk capacity is read only for exact mounted paths; missing mounts never inherit root figures', async () => {
   const reads = [];
