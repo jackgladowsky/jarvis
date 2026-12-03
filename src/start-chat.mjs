@@ -103,8 +103,10 @@ async function main() {
       ...(standalone && { webRecall: after => web.history.webRecall(after) }) });
     tools.push(memory.tool);
   }
+  const ownerNotes = createOwnerNotes({ dir, ownerId: owner, record });
+  tools.push(ownerNotes.tool);
   const open = (connectors, skillNames = []) => openRunSession({ cwd, agentDir, modelRuntime, model, tools: [...tools, ...connectors], sessionManager,
-    skillNames, ownerNotes: createOwnerNotes({ dir, ownerId: owner }), thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
+    skillNames, ownerNotes, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
   const initialConnectors = await connectorTools(servers, []);
   let session = await open(initialConnectors);
   let unsubscribe = subscribeSessionTrace(session, record);

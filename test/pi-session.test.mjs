@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { openRunSession } from '../src/pi-session.mjs';
+import { createOwnerNotes } from '../src/memory/owner-notes.mjs';
 
 async function fixture(t) {
   const cwd = await mkdtemp(join(tmpdir(), 'jarvis-pi-test-'));
@@ -36,6 +37,18 @@ test('only the main chat’s trusted recall definition adds search_memory and re
   try {
     assert.deepEqual(session.getActiveToolNames(), ['search_memory']);
     assert.match(session.systemPrompt, /use search_memory before guessing/);
+  } finally { session.dispose(); }
+});
+
+test('only the trusted working-note editor enables proactive note maintenance', async t => {
+  const config = await fixture(t);
+  const ownerNotes = createOwnerNotes({ dir: config.cwd, ownerId: 41, record: async () => {} });
+  await assert.rejects(openRunSession({ ...config, tools: [{ ...ownerNotes.tool, jarvisCapability: 'other' }] }), /exact JARVIS/);
+  const session = await openRunSession({ ...config, ownerNotes, tools: [ownerNotes.tool] });
+  try {
+    assert.deepEqual(session.getActiveToolNames(), ['update_memory']);
+    assert.match(session.systemPrompt, /Use update_memory proactively/);
+    assert.doesNotMatch(session.systemPrompt, /feature is read-only/);
   } finally { session.dispose(); }
 });
 
