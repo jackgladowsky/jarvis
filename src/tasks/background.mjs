@@ -4,6 +4,7 @@ import { guardTool } from '../turn-tools.mjs';
 import { withWebTrace, subscribeSessionTrace } from '../trace/model-trace.mjs';
 import { openRunSession } from '../pi-session.mjs';
 import { answer } from '../chat-answer.mjs';
+import { oneShot } from './one-shot.mjs';
 import { withWorkerTurn } from './worker-scope.mjs';
 
 const schema = (properties, required) => ({type:'object', additionalProperties:false, properties, required});
@@ -47,7 +48,7 @@ export function researchRunner({ config, getSearch, record }) {
   };
 }
 
-export function createBackgroundTasks({owner, record, run, deliver, intervalMs=500}) {
+export function createBackgroundTasks({owner, record, run, deliver, intervalMs=500, now=Date.now}) {
   let store, timer, closing=false, flushing=false;
   const active = new Map();
   const tool = (name, description, parameters, perform) => guardTool({name,label:name,description,parameters,
@@ -57,29 +58,40 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
       if (!args || Object.keys(args).some(k => !Object.hasOwn(parameters.properties,k))) throw Error('Invalid task arguments');
       return result(perform(args,turn,id));
     }},record,{capability:'tasks'});
-  const tools = [tool('spawn_task','Queue immediate public background research for the owner. One self-contained public assignment; no private data, host operations, or schedules.',
-    schema({assignment:text(2400),trigger:choices('now')},['assignment','trigger']), (a,t,id) => {
-      if (a.trigger !== 'now' || !bounded(a.assignment,2400)) throw Error('Expected an immediate public assignment');
+  const timing = {at:{...text(32),description:'Local ISO date and time including UTC offset, e.g. 2027-03-01T19:00:00-05:00'}, timeZone:{...text(80),description:'Matching IANA zone, e.g. America/New_York or UTC'}};
+  const receipt = row => ({...row, ...(row.dueAt != null && {dueUtc:new Date(row.dueAt).toISOString()})});
+  const tools = [tool('spawn_task','Queue public research now, or schedule a single research start or private Chat reminder. A reminder posts the assignment text locally without a worker or network lookup.',
+    schema({assignment:text(2400),trigger:choices('now','once'),kind:choices('research','reminder'),...timing},['assignment','trigger']), (a,t,id) => {
+      if (!bounded(a.assignment,2400)) throw Error('Expected a nonempty assignment');
+      if (a.trigger === 'once' && ['research','reminder'].includes(a.kind)) return receipt(store.enqueue(t.runId,id,a.assignment.trim(),{...oneShot(a.at,a.timeZone,now()),kind:a.kind}));
+      if (a.trigger !== 'now' || (a.kind !== undefined && a.kind !== 'research') || a.at !== undefined || a.timeZone !== undefined) throw Error('Expected immediate research or an explicitly timed one-shot task');
       return store.enqueue(t.runId,id,a.assignment.trim());
-    }),tool('manage_tasks','List recent tasks, inspect a result, pause, cancel, or resume interrupted research from its checkpoint. Optional revised assignment on resume.',
-    schema({action:choices('list','inspect','pause','cancel','resume'), id:{type:'integer', minimum:1}, assignment:text(2400)},['action']), a => {
-      if (a.action === 'list') return store.list();
+    }),tool('manage_tasks','Get the current clock, list or inspect tasks, pause, cancel, reschedule a one-shot task, or resume interrupted research. Rescheduling requires a future time and zone.',
+    schema({action:choices('clock','list','inspect','pause','cancel','resume','reschedule'), id:{type:'integer', minimum:1}, assignment:text(2400),...timing},['action']), a => {
+      if (a.action !== 'reschedule' && (a.at !== undefined || a.timeZone !== undefined)) throw Error('Use reschedule to change timing');
+      if (a.action !== 'resume' && a.assignment !== undefined) throw Error('Unexpected revised assignment');
+      if (a.action === 'clock') return {nowUtc:new Date(now()).toISOString()};
+      if (a.action === 'list') return store.list().map(receipt);
       if (!Number.isSafeInteger(a.id) || a.id<1 || !store.get(a.id)) throw Error('Unknown task');
-      if (a.action === 'inspect') { const {id,state,assignment,checkpoint,result} = store.get(a.id); return {id,state,assignment,checkpoint,result}; }
+      if (a.action === 'inspect') { const {id,state,assignment,checkpoint,result,kind,dueAt,timeZone,delivered} = store.get(a.id); return receipt({id,state,assignment,checkpoint,result,kind,dueAt,timeZone,postedToChat:!!delivered}); }
+      if (a.action === 'reschedule' && !active.has(a.id)) {
+        const row = store.reschedule(a.id,oneShot(a.at,a.timeZone,now())); if (row) return receipt(row);
+      }
       if (a.action === 'pause' && store.pause(a.id)) { active.get(a.id)?.controller.abort(); return {id:a.id,state:'paused'}; }
       if (a.action === 'cancel' && store.cancel(a.id)) { active.get(a.id)?.controller.abort(); return {id:a.id,state:'cancelled'}; }
-      if (a.action === 'resume' && !active.has(a.id) && (a.assignment===undefined || bounded(a.assignment,2400)) && store.resume(a.id,a.assignment)) return {id:a.id,state:'queued'};
+      if (a.action === 'resume' && !active.has(a.id) && (a.assignment===undefined || bounded(a.assignment,2400)) && store.resume(a.id,a.assignment,now())) return {id:a.id,state:'queued'};
       throw Error('Task cannot be changed in its current state');
     })];
   function tick() {
     if (closing) return;
     try {
+      const at = now(); store.wake(at);
       // Publication briefly takes the chat lane; inference never does.
       if (!flushing && store.hasPending()) {
         flushing=true; void Promise.resolve().then(()=>deliver(()=>store.publish())).catch(()=>console.error('Task publication deferred.')).finally(()=>{flushing=false;});
       }
       while (active.size < 3) {
-        const task = store.claim(); if (!task) break;
+        const task = store.claim(at); if (!task) break;
         const controller = new AbortController(); const timeout=AbortSignal.timeout(300_000);
         const signal = AbortSignal.any([controller.signal,timeout]);
         const job = Promise.resolve().then(async () => {

@@ -35,6 +35,6 @@ If unhealthy, inspect bounded recent unit logs **locally** and report only sanit
 
 ## Schedule requests
 
-First distinguish **“have JARVIS follow up in chat”** from **“run a host maintenance job on a schedule.”** Durable agent follow-ups and scheduled child runs are [roadmap work](../../../docs/roadmap.md), not a shipped scheduler. Don't claim a reminder exists, revive the v0 scheduler, or turn a chat request into cron, a shell agent, or a second poller.
+First distinguish **“have JARVIS follow up in chat”** from **“run a host maintenance job on a schedule.”** The checkout implements [one-shot Chat reminders and public research starts](../../../docs/subagents.md). Verify the running version supports `spawn_task` with `trigger: once` before promising one. Only confirm a reminder after an authenticated scheduling receipt. Do not substitute cron, a shell agent, a second poller, or the v0 scheduler.
 
-For an explicitly approved, narrowly scoped host job, use the [user timer checklist](references/user-timers.md). For a product follow-up, record the requested behavior and acceptance criteria instead. A timer is a trigger, not permission to access mail, message the owner, or delegate more work.
+For an explicitly approved, narrowly scoped host job, use the [user timer checklist](references/user-timers.md). For recurring product follow-ups, record the request instead; recurrence and unattended mailbox access are not implemented. A timer is a trigger, not permission to access mail, message the owner, or delegate more work.
