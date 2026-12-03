@@ -13,8 +13,9 @@ import { createSessionTrace } from '../trace/session-trace.mjs';
 import { createWebServer } from './chat-server.mjs';
 import { createWebMirror } from '../telegram/web-mirror.mjs';
 
-export function webTurn({ lane, session, append, sync, record, mirror, owner, target }) {
+export function webTurn({ lane, session: initialSession, getSession = () => initialSession, reload, append, sync, record, mirror, owner, target }) {
   return (text, emit, replyTo) => lane.run(async () => {
+    const session = getSession();
     const runId = randomUUID();
     const link = { runId, surface: 'web' };
     const audit = e => record({ ...link, ...e }).catch(() => {});
@@ -38,6 +39,17 @@ export function webTurn({ lane, session, append, sync, record, mirror, owner, ta
       await audit({ type: 'web.inbound', role: 'user', text, ...(replyTo && { replyTo }) });
       emit('accepted', { message });
       copy(message);
+      // Only the literal command in the authenticated owner's new message is actionable.
+      // Never parse reply targets, history, model text or tool output for commands.
+      if (owner && reload && text === '/reload' && !replyTo) {
+        let status;
+        try { status = await reload(); }
+        catch { status = 'Reload failed. Check the private skill folder, SOUL.md and MCP configuration before retrying.'; }
+        const row = append({ ...link, role: 'assistant', text: status });
+        await audit({ type: 'web.reload.result', role: 'system', text: status });
+        emit('done', { message: row });
+        return true;
+      }
       const unsubscribe = session.subscribe(event => {
         const delta = event.type === 'message_update' && event.assistantMessageEvent;
         if (delta?.type === 'text_delta' && delta.delta) emit('delta', { text: delta.delta });
@@ -90,8 +102,10 @@ export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, mode
       if (incomplete) console.error('Some previous Telegram history could not be imported.');
       return messages;
     }).catch(() => console.error('Previous Telegram history could not be imported.'));
+    const getSession = () => primary?.session ?? session;
+    const syncTarget = { sendCustomMessage: (...args) => getSession().sendCustomMessage(...args) };
     server = await createWebServer({ ...settings, dist, history: history.recent, subscribe: history.subscribe, approvals: primary?.approvals, ready: () => ready,
-      run: webTurn({ lane, session, append: history.append, sync: history.sync('web', session, limit, record), record,
+      run: webTurn({ lane, getSession, reload: primary?.reload, append: history.append, sync: history.sync('web', syncTarget, limit, record), record,
         target: history.target, owner: primary ? owner : undefined, mirror: primary ? undefined : createWebMirror({ api, owner, botId, record }) }) });
     let listen = { host: '127.0.0.1', port: 18765 };
     if (settings.tailscaleLogin) {
@@ -107,7 +121,7 @@ export async function startWebChat({ dir, owner, botId, api, cwd, agentDir, mode
     server.on('error', () => console.error('JARVIS web listener reported an error.'));
     return { record, history,
       markReady() { ready = true; },
-      stop() { ready = false; server.close(); server.closeAllConnections(); void session.abort().catch(() => {}); },
+      stop() { ready = false; server.close(); server.closeAllConnections(); void getSession().abort().catch(() => {}); },
       async close() {
         this.stop();
         await lane.drain();

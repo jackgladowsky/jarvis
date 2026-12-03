@@ -7,6 +7,7 @@ import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { createRecentChatRestore, restoreLimit } from './memory/recent-chat.mjs';
 import { createOwnerNotes } from './memory/owner-notes.mjs';
 import { createSearchMemory } from './memory/search-memory.mjs';
+import { catalog } from './skills/catalog.mjs';
 import { createOwnerSkills } from './skills/owner-skills.mjs';
 import { openRunSession } from './pi-session.mjs';
 import { attachOwnerChat } from './telegram/telegram-chat.mjs';
@@ -80,18 +81,20 @@ async function main() {
   let servers = [];
   try { servers = await loadMcpConfig(join(dir, 'mcp.json')); }
   catch { console.error('Invalid private mcp.json; configured MCP tools are disabled.'); }
-  const configured = await createConfiguredMcpTools({ servers: servers.filter(s => s.adapter === 'standard' && s.enabled),
-    env: process.env, record, onUnavailable: name => console.error(`Configured MCP unavailable: ${name}`) });
-  tools.push(...configured);
   const bot = standalone ? undefined : new Bot(token);
   const googleEntries = selectedGoogleEntries(servers, process.env.JARVIS_GMAIL);
   const lane = googleEntries.length || process.env.JARVIS_WEB_ORIGIN ? createApprovalLane({ report: () => console.error('Telegram turn failed after approval; payload omitted.') }) : undefined;
   const approvals = standalone ? createWebApprovals({ owner, record }) : undefined;
   const buttons = !standalone && googleEntries.length ? createGoogleButtons({ bot, ownerId: owner, record }) : undefined;
-  for (const entry of googleEntries) {
-    const p = profileForEndpoint(entry.url, entry.adapter);
-    tools.push(...createGoogleTools(entry, { dir: join(dir, p.store ?? p.id), clientDir: join(dir, p.clientStore ?? p.id), record,
-      ask: req => standalone ? approvals.ask(req) : lane.waitForTap(() => buttons.ask(req)) }));
+  async function connectorTools(entries, unavailable) {
+    const result = await createConfiguredMcpTools({ servers: entries.filter(s => s.adapter === 'standard' && s.enabled),
+      env: process.env, record, onUnavailable: name => { unavailable.push(name); console.error(`Configured MCP unavailable: ${name}`); } });
+    for (const entry of selectedGoogleEntries(entries, process.env.JARVIS_GMAIL)) {
+      const p = profileForEndpoint(entry.url, entry.adapter);
+      result.push(...createGoogleTools(entry, { dir: join(dir, p.store ?? p.id), clientDir: join(dir, p.clientStore ?? p.id), record,
+        ask: req => standalone ? approvals.ask(req) : lane.waitForTap(() => buttons.ask(req)) }));
+    }
+    return result;
   }
   const skills = process.env.JARVIS_SKILLS === 'off' ? undefined : createOwnerSkills({ dir, ownerId: owner, record, ...(standalone && { ask: req => approvals.ask(req) }) });
   if (skills) tools.push(...skills.tools);
@@ -100,12 +103,14 @@ async function main() {
       ...(standalone && { webRecall: after => web.history.webRecall(after) }) });
     tools.push(memory.tool);
   }
-  const session = await openRunSession({ cwd, agentDir, modelRuntime, model, tools, sessionManager,
-    ownerNotes: createOwnerNotes({ dir, ownerId: owner }), thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
-  const unsubscribe = subscribeSessionTrace(session, record);
+  const open = (connectors, skillNames = []) => openRunSession({ cwd, agentDir, modelRuntime, model, tools: [...tools, ...connectors], sessionManager,
+    skillNames, ownerNotes: createOwnerNotes({ dir, ownerId: owner }), thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
+  const initialConnectors = await connectorTools(servers, []);
+  let session = await open(initialConnectors);
+  let unsubscribe = subscribeSessionTrace(session, record);
   await record({ type: 'session.start', role: 'system', provider: session.model.provider, model: session.model.id,
     thinkingLevel: session.thinkingLevel, activeTools: session.getActiveToolNames(),
-    deferredCatalog: tools.filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: session.systemPrompt });
+    deferredCatalog: [...tools, ...initialConnectors].filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: session.systemPrompt });
   console.log(`Session trace: ${sessionId}`);
   console.log(`Chat model: ${session.model.provider}/${session.model.id}, thinking=${session.thinkingLevel}`);
   if (standalone) {
@@ -114,7 +119,22 @@ async function main() {
     const stop = () => { stopping.abort(); stopped.resolve(); };
     try {
       web = await startWebChat({ dir, owner, botId: historyId, traceDir, lane, limit, settings: primarySettings,
-        primary: { session, trace, record, approvals } });
+        primary: { get session() { return session; }, trace, record, approvals, async reload() {
+          // Called only from the idle owner lane. Build a replacement against the same
+          // authoritative conversation tree; never mutate the working registry in place.
+          const library = skills ? await catalog(dir) : { skills: [], skipped: 0 };
+          const names = library.skills.filter(s => !s.manual).map(s => s.name).sort();
+          const unavailable = [];
+          const connectors = await connectorTools(await loadMcpConfig(join(dir, 'mcp.json')), unavailable);
+          const next = await open(connectors, names.slice(0, 64));
+          try { await record({ type: 'workspace.reload', role: 'system', activeTools: next.getActiveToolNames(),
+            deferredCatalog: connectors.filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: next.systemPrompt }); }
+          catch (e) { next.dispose(); throw e; }
+          unsubscribe(); session.dispose(); session = next; unsubscribe = subscribeSessionTrace(next, record);
+          return `Reloaded SOUL.md and ${connectors.length} connector tools. ` + (skills ? `Found ${library.skills.length} valid skills` +
+            (names.length ? ` (${names.slice(0, 12).join(', ')}${names.length > 12 ? ', …' : ''})` : '') + `; ${library.skipped} skipped.` : 'Skills are disabled.') +
+            (unavailable.length ? ` Unavailable connectors: ${unavailable.join(', ')}.` : '');
+        } } });
       memory?.start(historyId);
       process.once('SIGINT', stop); process.once('SIGTERM', stop);
       const runId = randomUUID();

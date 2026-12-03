@@ -17,7 +17,7 @@ The suite runs offline without a bot token or OAuth grant. To try chat, follow t
 
 | Path | Contents |
 | --- | --- |
-| [`SOUL.md`](SOUL.md) | JARVIS’s voice and working style, read once per Pi session as part of the system prompt. Edit it and coordinate a restart to apply; it does not grant tool permissions. |
+| [`SOUL.md`](SOUL.md) | JARVIS’s voice and working style, read once per Pi session as part of the system prompt. After editing it, send `/reload` in standalone owner Chat; it does not grant tool permissions. |
 | `~/.jarvis/MEMORY.md` (private, optional) | Jack’s curated facts, decisions and preferences. Read fresh on verified owner turns; see [owner notes](docs/memory.md#owner-notes-memorymd). |
 | `~/.jarvis/skills/` | Owner-installed workflows; see [skill layout, semantic search and exact loading](docs/skills.md). |
 | `src/` | App entrypoints, Pi session, native tools, and owner-turn checks. Telegram starts at `src/start-chat.mjs`. |

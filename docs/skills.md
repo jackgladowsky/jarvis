@@ -2,6 +2,8 @@
 
 Install skills under **`~/.jarvis/skills/<name>/SKILL.md`**, outside the checkout and tool workspace. Nothing is discovered from `~/jarvis/.agents`, Pi packages or parent directories. The primary owner chat (standalone web or verified Telegram) can search and load skills. The standalone owner web chat can also create them. The legacy web mirror has no skill tools.
 
+**Reload from chat:** After adding or editing a `<name>/SKILL.md` folder manually, send `/reload` as a standalone message in the owner web chat. It rescans the library, reports valid and skipped folders, refreshes `SOUL.md` and rediscovers configured MCP tools. It keeps conversation context and won't interrupt a reply or pending approval. Exact loads and searches also read the current files without a reload. Reload does not activate new backend code or reread service environment variables.
+
 **Create from chat:** Paste the workflow and ask, for example, “Save this as a skill called `compare-quotes`.” JARVIS proposes the name, description and Markdown body. Review the exact file and click **Save skill**. `create_skill` installs one new `SKILL.md`; it cannot overwrite an existing folder, add scripts or execute the workflow. Denying or letting the card expire saves nothing. A saved skill can be loaded immediately without a restart. An optional authoring guide is in [`examples/skills/skill-author/SKILL.md`](../examples/skills/skill-author/SKILL.md).
 
 ```sh

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ModelRuntime } from '@earendil-works/pi-coding-agent';
+import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { openRunSession } from '../src/pi-session.mjs';
 
 async function fixture(t) {
@@ -37,6 +37,20 @@ test('only the main chat’s trusted recall definition adds search_memory and re
     assert.deepEqual(session.getActiveToolNames(), ['search_memory']);
     assert.match(session.systemPrompt, /use search_memory before guessing/);
   } finally { session.dispose(); }
+});
+
+test('reload can rebuild the approved tool registry on the same conversation and include freshly scanned skill names', async t => {
+  const config = await fixture(t), sessionManager = SessionManager.inMemory(config.cwd);
+  const tool = name => ({ name, label: name, description: 'fixture', parameters: { type:'object',properties:{} }, execute: async () => ({content:[]}) });
+  const before = await openRunSession({ ...config, sessionManager, tools:[tool('jarvis_old')] });
+  await before.sendCustomMessage({customType:'fixture',display:false,content:'kept context'}, {triggerTurn:false});
+  const after = await openRunSession({ ...config, sessionManager, tools:[{...tool('create_skill'),jarvisCapability:'skills'},tool('jarvis_new')], skillNames:['api-recipe'] });
+  try {
+    assert.equal(after.sessionId,before.sessionId); before.dispose();
+    assert.ok(after.messages.some(m => m.content === 'kept context'));
+    assert.deepEqual(after.getActiveToolNames().sort(),['create_skill','jarvis_new']);
+    assert.match(after.systemPrompt,/api-recipe/); assert.match(after.systemPrompt,/repeatable workflows and API recipes/);
+  } finally { after.dispose(); }
 });
 
 test('the requested Codex model and high reasoning reach the Pi session', async t => {
