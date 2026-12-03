@@ -3,6 +3,9 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { createFeeds } from '../dashboard/feeds.mjs';
+import { systemStats } from '../dashboard/system.mjs';
+
 const base = '/jarvis/';
 const api = `${base}api/`;
 const cookie = 'jarvis_chat';
@@ -39,7 +42,7 @@ async function json(req) {
   catch { throw new BadRequest('Invalid JSON.'); }
 }
 
-export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, approvals, run, ready = () => true }) {
+export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, approvals, run, ready = () => true, feeds = createFeeds(), system = systemStats }) {
   if (approvals && !tailscaleLogin) throw new Error('Owner approvals require exact Tailscale authentication');
   const indexPath = join(dist, 'index.html');
   const secret = tailscaleLogin ? undefined : digest(passcode);
@@ -105,6 +108,8 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
     const token = (req.headers.cookie ?? '').split(';').map(c => c.trim()).find(c => c.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
     const authorized = () => Boolean(tailscaleLogin) || (sessions.get(token) ?? 0) > Date.now();
     if (!authorized()) return send(res, 401, { error: 'Sign in to continue.' });
+    if (method === 'GET' && url === `${api}feeds`) return send(res, 200, await feeds());
+    if (method === 'GET' && url === `${api}system`) return send(res, 200, await system());
     if (!tailscaleLogin && method === 'POST' && url === `${api}logout`) {
       sessions.delete(token);
       res.setHeader('Set-Cookie', cookieHeader('', 0));
