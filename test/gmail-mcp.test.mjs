@@ -3,6 +3,7 @@ import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { mailDigestRunner } from '../src/tasks/mail-digest.mjs';
 import { createGoogleTools } from '../src/mcp/google-mcp.mjs';
 import { withOwnerTurn } from '../src/owner-turn.mjs';
 import { guardTool } from '../src/turn-tools.mjs';
@@ -61,6 +62,20 @@ async function fixture(t, opts = {}) {
     { dir, ask: opts.ask, record: opts.record ?? (async event => events.push(event)) });
   return { tools, search: tools[0], read: tools[1], requests, oauthRequests, events, dir, grantPath, clientPath, save, saveClient };
 }
+
+test('a daily digest uses one configured read, no owner click or outbound model tools; a challenge blocks without replay',async t=>{
+  const f=await fixture(t,{server:'inbox',call:(_,n)=>n===1?mailbox:challenge(),ask:()=>assert.fail('background read prompted owner')});
+  const end=Date.UTC(2027,0,1,7), signal=new AbortController().signal;
+  const digest=mailDigestRunner({config:{},getMail:()=>f.search,record:async()=>{},open:async({tools})=>{
+    assert.deepEqual(tools,[]);
+    return {messages:[],async prompt(input){assert.match(input,/Fixture mail/);this.messages.push({role:'assistant',stopReason:'stop',content:[{type:'text',text:'Fixture digest'}]});},dispose(){}};
+  }});
+  const task={id:7,origin:'owner',assignment:'Action items',dueAt:end,digestCursor:end-172800000};
+  assert.deepEqual(await digest(task,signal),{state:'done',text:'Fixture digest'});
+  const blocked=await digest(task,signal);assert.equal(blocked.state,'blocked');assert.match(blocked.text,/Google requires consent/);
+  assert.equal(f.requests.length,2);for(const r of f.requests){assert.equal(r.rpc.params.name,'search_threads');assert.equal(r.rpc.params.arguments.query,`in:inbox after:${task.digestCursor/1000} before:${end/1000}`);assert.ok(!r.rpc.params.inputResponses);}
+  noSecrets(f.events);
+});
 
 test('Calendar checks its own scope before refresh, preserves approval arguments and isolates other tools', async t => {
   const entry = { name: 'agenda', adapter: 'calendar-readonly', url: 'https://calendarmcp.googleapis.com/mcp/v1', toolExposure: { list_events: 'deferred', search_events: 'deferred' } };

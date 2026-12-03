@@ -1,3 +1,4 @@
+import { dailySlot } from './daily.mjs';
 import { catchUpMs } from './one-shot.mjs';
 import { redactTraceText } from '../trace/session-trace.mjs';
 
@@ -18,45 +19,59 @@ export function taskStore(db, append) {
         CREATE INDEX background_tasks_due ON background_tasks(state,dueAt); COMMIT`);
     } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
+  if (!q('PRAGMA table_info(background_tasks)').all().some(c => c.name === 'dailyTime')) {
+    db.exec(`BEGIN IMMEDIATE; ALTER TABLE background_tasks ADD COLUMN dailyTime TEXT;
+      ALTER TABLE background_tasks ADD COLUMN digestCursor INTEGER; COMMIT`);
+  }
   const get = id => q('SELECT * FROM background_tasks WHERE id=?').get(id);
   const states = "('scheduled','queued','running','paused','blocked')";
   const room = () => q(`SELECT COUNT(*) AS n FROM background_tasks WHERE state IN ${states}`).get().n < 32;
-  const summary = 'id,state,kind,dueAt,timeZone';
+  const summary = 'id,state,kind,dueAt,timeZone,dailyTime';
   return {
     get, list: () => q(`SELECT ${summary},assignment,checkpoint FROM background_tasks ORDER BY (state IN ${states}) DESC, id DESC LIMIT 32`).all(),
-    enqueue(origin, call, assignment, {dueAt=null,timeZone=null,kind='research'}={}) {
+    enqueue(origin, call, assignment, {dueAt=null,timeZone=null,kind='research',dailyTime=null}={}) {
       const prior = q(`SELECT ${summary} FROM background_tasks WHERE origin=? AND call=?`).get(origin, call);
       if (prior) return prior;
       if (!q("SELECT 1 FROM messages WHERE role='user' AND surface='web' AND runId=?").get(origin)) throw Error('Missing verified task origin');
       if (!room()) throw Error('Background task limit reached');
-      return q(`INSERT INTO background_tasks(origin,call,assignment,state,dueAt,timeZone,kind) VALUES(?,?,?,?,?,?,?) RETURNING ${summary}`)
-        .get(origin,call,redactTraceText(assignment),dueAt === null ? 'queued' : 'scheduled',dueAt,timeZone,kind);
+      return q(`INSERT INTO background_tasks(origin,call,assignment,state,dueAt,timeZone,kind,dailyTime) VALUES(?,?,?,?,?,?,?,?) RETURNING ${summary}`)
+        .get(origin,call,redactTraceText(assignment),dueAt === null ? 'queued' : 'scheduled',dueAt,timeZone,kind,dailyTime);
     },
     recover() { q("UPDATE background_tasks SET state='paused' WHERE state='running'").run(); },
     wake(now) {
-      q(`UPDATE background_tasks SET state='missed',result='Missed the one-hour catch-up window.' WHERE dueAt < ? AND
+      for (const t of q(`SELECT * FROM background_tasks WHERE dailyTime IS NOT NULL AND dueAt < ? AND
+        (state='scheduled' OR (kind='reminder' AND state='done' AND delivered=0))`).all(now-catchUpMs)) {
+        const due = dailySlot(now,t.timeZone,t.dailyTime,{includeRecent:true,lower:t.dueAt+1});
+        q("UPDATE background_tasks SET dueAt=?,state='scheduled',result='',delivered=0 WHERE id=?").run(due,t.id);
+      }
+      q(`UPDATE background_tasks SET state='missed',result='Missed the one-hour catch-up window.' WHERE dailyTime IS NULL AND dueAt < ? AND
         (state='scheduled' OR (kind='reminder' AND state='done' AND delivered=0))`).run(now-catchUpMs);
       q("UPDATE background_tasks SET state='done',result=assignment WHERE state='scheduled' AND kind='reminder' AND dueAt<=?").run(now);
     },
-    claim(now = Date.now()) { return q(`UPDATE background_tasks SET state='running' WHERE id=(SELECT id FROM background_tasks WHERE kind='research' AND
+    claim(now = Date.now()) { return q(`UPDATE background_tasks SET state='running' WHERE id=(SELECT id FROM background_tasks WHERE kind IN ('research','gmail_digest') AND
       (state='queued' OR (state='scheduled' AND dueAt BETWEEN ? AND ?)) ORDER BY id LIMIT 1) RETURNING *`).get(now-catchUpMs,now); },
-    reschedule(id,{dueAt,timeZone}) {
+    reschedule(id,{dueAt,timeZone},dailyTime) {
       if (['missed','done'].includes(get(id)?.state) && !room()) throw Error('Background task limit reached');
-      return q(`UPDATE background_tasks SET state='scheduled',dueAt=?,timeZone=?,result='',delivered=0 WHERE id=? AND dueAt IS NOT NULL AND
-        (state IN ('scheduled','paused','missed') OR (kind='reminder' AND state='done' AND delivered=0)) RETURNING ${summary}`).get(dueAt,timeZone,id);
+      return q(`UPDATE background_tasks SET state='scheduled',dueAt=?,timeZone=?,dailyTime=CASE WHEN dailyTime IS NULL THEN NULL ELSE ? END,result='',delivered=0 WHERE id=? AND dueAt IS NOT NULL AND
+        (state IN ('scheduled','paused','missed') OR (kind='reminder' AND state='done' AND delivered=0)) RETURNING ${summary}`).get(dueAt,timeZone,dailyTime??get(id)?.dailyTime??null,id);
     },
     checkpoint(id, text) { return q("UPDATE background_tasks SET checkpoint=? WHERE id=? AND state='running'").run(redactTraceText(text), id).changes > 0; },
     finish(id, state, text) { return q("UPDATE background_tasks SET state=?,result=?,delivered=0 WHERE id=? AND state='running'").run(state, redactTraceText(text), id).changes > 0; },
     pause(id) { return q("UPDATE background_tasks SET state='paused' WHERE id=? AND state IN ('queued','running','scheduled')").run(id).changes > 0; },
     cancel(id) { return q(`UPDATE background_tasks SET state='cancelled',result='' WHERE id=? AND (state IN ${states} OR (state IN ('failed','done') AND delivered=0))`).run(id).changes > 0; },
+    resumeDaily(id,now) {
+      const t=get(id);
+      if (!t?.dailyTime || !['paused','blocked','failed'].includes(t.state) || (t.state==='failed' && !room())) return;
+      return q(`UPDATE background_tasks SET state='scheduled',result='',checkpoint='',dueAt=?,delivered=0 WHERE id=? RETURNING ${summary}`).get(dailySlot(now,t.timeZone,t.dailyTime),id);
+    },
     resume(id, context, now = Date.now()) {
       const task = get(id);
-      if (!task || task.kind !== 'research' || (task.dueAt !== null && task.dueAt > now)) return false;
+      if (!task || task.dailyTime || task.kind !== 'research' || (task.dueAt !== null && task.dueAt > now)) return false;
       if (['failed','cancelled'].includes(task.state) && !room()) throw Error('Background task limit reached');
       return q("UPDATE background_tasks SET state='queued',assignment=?,result='',delivered=0 WHERE id=? AND state IN ('paused','blocked','failed','cancelled')").run(context ? redactTraceText(context) : task.assignment,id).changes > 0;
     },
     hasPending: () => !!q("SELECT 1 FROM background_tasks WHERE delivered=0 AND state IN ('done','blocked','failed') LIMIT 1").get(),
-    publish() {
+    publish(now = Date.now()) {
       const task = q("SELECT * FROM background_tasks WHERE delivered=0 AND state IN ('done','blocked','failed') ORDER BY id LIMIT 1").get();
       if (!task) return;
       const target = q("SELECT id FROM messages WHERE role='user' AND runId=?").get(task.origin);
@@ -64,7 +79,11 @@ export function taskStore(db, append) {
       try {
         const row = append({role:'assistant', surface:'web', runId:`task:${task.id}:${crypto.randomUUID()}`, replyTo:target.id,
           text:task.kind === 'reminder' ? `Reminder: ${task.result}` : `Task #${task.id} · ${task.state}\n\n${task.result}`}, false);
-        q('UPDATE background_tasks SET delivered=1 WHERE id=?').run(task.id);
+        if (task.dailyTime && task.state==='done') {
+          const next=dailySlot(Math.max(now,task.dueAt),task.timeZone,task.dailyTime);
+          q(`UPDATE background_tasks SET state='scheduled',dueAt=?,digestCursor=CASE WHEN kind='gmail_digest' THEN dueAt ELSE NULL END,
+            delivered=0,checkpoint='',result='' WHERE id=?`).run(next,task.id);
+        } else q('UPDATE background_tasks SET delivered=1 WHERE id=?').run(task.id);
         db.exec('COMMIT'); return row;
       } catch (e) { db.exec('ROLLBACK'); throw e; }
     },

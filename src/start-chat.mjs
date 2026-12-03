@@ -1,3 +1,4 @@
+import { mailDigestRunner } from './tasks/mail-digest.mjs';
 import { createBackgroundTasks, researchRunner } from './tasks/background.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -106,17 +107,21 @@ async function main() {
   }
   const ownerNotes = createOwnerNotes({ dir, ownerId: owner, record });
   tools.push(ownerNotes.tool);
-  let searchForWorkers;
+  let searchForWorkers,mailForDigest;
+  const digestSearch = connectors => connectors.find(t=>t.jarvisCapability==='gmail' && t.name.endsWith('__search_threads'));
+  const workerConfig={cwd,agentDir,modelRuntime,model,thinkingLevel:process.env.JARVIS_THINKING_LEVEL};
+  const research=researchRunner({config:workerConfig,getSearch:()=>searchForWorkers,record});
+  const digest=mailDigestRunner({config:workerConfig,getMail:()=>mailForDigest,record});
   const publicSearch = connectors => connectors.find(t => t.name === 'exa__web_search_exa' && t.jarvisCapability === 'public-web-search');
   const background = standalone && process.env.JARVIS_BACKGROUND_TASKS !== 'off' ? createBackgroundTasks({ owner, record,
-    run: researchRunner({config:{cwd, agentDir, modelRuntime, model, thinkingLevel: process.env.JARVIS_THINKING_LEVEL}, getSearch:()=>searchForWorkers, record}),
+    run: (task,...rest) => (task.kind==='gmail_digest' ? digest : research)(task,...rest),
     deliver: publish => lane.run(publish, () => false),
   }) : undefined;
   if (background) tools.push(...background.tools);
   const open = (connectors, skillNames = []) => openRunSession({ cwd, agentDir, modelRuntime, model, tools: [...tools, ...connectors], sessionManager,
     skillNames, ownerNotes, thinkingLevel: process.env.JARVIS_THINKING_LEVEL });
   const initialConnectors = await connectorTools(servers, []);
-  searchForWorkers = publicSearch(initialConnectors);
+  searchForWorkers = publicSearch(initialConnectors); mailForDigest=digestSearch(initialConnectors);
   let session = await open(initialConnectors);
   let unsubscribe = subscribeSessionTrace(session, record);
   await record({ type: 'session.start', role: 'system', provider: session.model.provider, model: session.model.id,
@@ -141,7 +146,7 @@ async function main() {
           try { await record({ type: 'workspace.reload', role: 'system', activeTools: next.getActiveToolNames(),
             deferredCatalog: connectors.filter(t => t.exposure === 'deferred').map(t => t.name), systemPrompt: next.systemPrompt }); }
           catch (e) { next.dispose(); throw e; }
-          unsubscribe(); session.dispose(); session = next; searchForWorkers = publicSearch(connectors); unsubscribe = subscribeSessionTrace(next, record);
+          unsubscribe(); session.dispose(); session = next; searchForWorkers = publicSearch(connectors); mailForDigest=digestSearch(connectors); unsubscribe = subscribeSessionTrace(next, record);
           return `Reloaded SOUL.md and ${connectors.length} connector tools. ` + (skills ? `Found ${library.skills.length} valid skills` +
             (names.length ? ` (${names.slice(0, 12).join(', ')}${names.length > 12 ? ', …' : ''})` : '') + `; ${library.skipped} skipped.` : 'Skills are disabled.') +
             (unavailable.length ? ` Unavailable connectors: ${unavailable.join(', ')}.` : '');

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { OAuth2Client } from 'google-auth-library';
 import { profileForEndpoint } from './google-profiles.mjs';
 import { currentOwnerTurn } from '../owner-turn.mjs';
+import { workerTurn } from '../tasks/worker-scope.mjs';
 import { guardTool } from '../turn-tools.mjs';
 import { localMcpToolName } from './mcp-tool-names.mjs';
 
@@ -203,14 +204,15 @@ export function createGoogleTools(entry, { dir, clientDir = dir, record, ask }) 
         properties: Object.fromEntries(Object.entries(fields).map(([k, spec]) => [k, { type: 'string', minLength: 1,
           maxLength: spec.maxLength, ...(spec.pattern && { pattern: spec.pattern.source }) }])) },
       async execute(toolCallId, params, signal) {
-        const turn = currentOwnerTurn();
+        const authorized = () => currentOwnerTurn() ?? (profile.id==='gmail' && name==='search_threads' && workerTurn(localName,'gmail'));
+        const turn = authorized();
         const state = turns.get(turn) ?? { busy: false, blocked: false };
         turns.set(turn, state);
         if (state.blocked) throw new Error(`${service} stopped for this turn. Do not retry.`);
         if (state.busy) throw new Error(`A ${service} call is already pending in this turn.`);
         state.busy = true;
         let complete = false;
-        const active = () => !signal?.aborted && currentOwnerTurn() === turn;
+        const active = () => !signal?.aborted && authorized() === turn;
         const args = { ...params, ...fixedArgs };
         if (name === 'create_event' && args.inviteEmail) {
           args.attendeeEmails = [args.inviteEmail];
@@ -243,6 +245,8 @@ export function createGoogleTools(entry, { dir, clientDir = dir, record, ask }) 
           if (!active()) throw new Error();
           let requestState;
           if (result.resultType === 'input_required') {
+            // Never synthesize an interactive owner decision on a timer.
+            if (!currentOwnerTurn()) { stage = 'provider requires owner consent'; throw new Error(); }
             stage = 'approval unavailable';
             const prompt = approval(result);
             if (!prompt || typeof ask !== 'function') throw new Error();

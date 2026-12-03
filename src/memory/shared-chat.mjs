@@ -41,7 +41,7 @@ export function openSharedChat(path) {
       append,
       openTasks() {
         const store = taskStore(db, append);
-        return { ...store, publish() { const row = store.publish(); if (row) notify(row); return row; } };
+        return { ...store, publish(now) { const row = store.publish(now); if (row) notify(row); return row; } };
       },
       subscribe(notify) { listeners.add(notify); return () => listeners.delete(notify); },
       async seed(read) {

@@ -60,9 +60,14 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
     }},record,{capability:'tasks'});
   const timing = {at:{...text(32),description:'Local ISO date and time including UTC offset, e.g. 2027-03-01T19:00:00-05:00'}, timeZone:{...text(80),description:'Matching IANA zone, e.g. America/New_York or UTC'}};
   const receipt = row => ({...row, ...(row.dueAt != null && {dueUtc:new Date(row.dueAt).toISOString()})});
-  const tools = [tool('spawn_task','Queue public research now, or schedule a single research start or private Chat reminder. A reminder posts the assignment text locally without a worker or network lookup.',
-    schema({assignment:text(2400),trigger:choices('now','once'),kind:choices('research','reminder'),...timing},['assignment','trigger']), (a,t,id) => {
+  const tools = [tool('spawn_task','Queue public research now, or schedule one-shot or daily recurring research, reminders or a daily connected Gmail digest. For recurring supply the first future local time (minute precision) and named zone; it repeats daily. A reminder posts the assignment text locally without a worker or network lookup.',
+    schema({assignment:text(2400),trigger:choices('now','once','recurring'),kind:choices('research','reminder','gmail_digest'),...timing},['assignment','trigger']), (a,t,id) => {
       if (!bounded(a.assignment,2400)) throw Error('Expected a nonempty assignment');
+      if (a.trigger === 'recurring' && ['gmail_digest','reminder','research'].includes(a.kind)) {
+        const first=oneShot(a.at,a.timeZone,now());
+        if (first.dueAt%60000) throw Error('Use minute precision for daily tasks');
+        return receipt(store.enqueue(t.runId,id,a.assignment.trim(),{...first,kind:a.kind,dailyTime:a.at.slice(11,16)}));
+      }
       if (a.trigger === 'once' && ['research','reminder'].includes(a.kind)) return receipt(store.enqueue(t.runId,id,a.assignment.trim(),{...oneShot(a.at,a.timeZone,now()),kind:a.kind}));
       if (a.trigger !== 'now' || (a.kind !== undefined && a.kind !== 'research') || a.at !== undefined || a.timeZone !== undefined) throw Error('Expected immediate research or an explicitly timed one-shot task');
       return store.enqueue(t.runId,id,a.assignment.trim());
@@ -73,12 +78,14 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
       if (a.action === 'clock') return {nowUtc:new Date(now()).toISOString()};
       if (a.action === 'list') return store.list().map(receipt);
       if (!Number.isSafeInteger(a.id) || a.id<1 || !store.get(a.id)) throw Error('Unknown task');
-      if (a.action === 'inspect') { const {id,state,assignment,checkpoint,result,kind,dueAt,timeZone,delivered} = store.get(a.id); return receipt({id,state,assignment,checkpoint,result,kind,dueAt,timeZone,postedToChat:!!delivered}); }
+      if (a.action === 'inspect') { const {id,state,assignment,checkpoint,result,kind,dueAt,timeZone,dailyTime,delivered} = store.get(a.id); return receipt({id,state,assignment,checkpoint,result:kind==='gmail_digest' && state==='done' ? 'Digest awaiting private Chat delivery.' : result,kind,dueAt,timeZone,dailyTime,postedToChat:!!delivered}); }
       if (a.action === 'reschedule' && !active.has(a.id)) {
-        const row = store.reschedule(a.id,oneShot(a.at,a.timeZone,now())); if (row) return receipt(row);
+        const first=oneShot(a.at,a.timeZone,now()); if (store.get(a.id).dailyTime && first.dueAt%60000) throw Error('Use minute precision for daily tasks');
+        const row = store.reschedule(a.id,first,a.at.slice(11,16)); if (row) return receipt(row);
       }
       if (a.action === 'pause' && store.pause(a.id)) { active.get(a.id)?.controller.abort(); return {id:a.id,state:'paused'}; }
       if (a.action === 'cancel' && store.cancel(a.id)) { active.get(a.id)?.controller.abort(); return {id:a.id,state:'cancelled'}; }
+      if (a.action === 'resume' && !active.has(a.id) && a.assignment===undefined) { const row=store.resumeDaily(a.id,now()); if (row) return receipt(row); }
       if (a.action === 'resume' && !active.has(a.id) && (a.assignment===undefined || bounded(a.assignment,2400)) && store.resume(a.id,a.assignment,now())) return {id:a.id,state:'queued'};
       throw Error('Task cannot be changed in its current state');
     })];
@@ -88,7 +95,7 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
       const at = now(); store.wake(at);
       // Publication briefly takes the chat lane; inference never does.
       if (!flushing && store.hasPending()) {
-        flushing=true; void Promise.resolve().then(()=>deliver(()=>store.publish())).catch(()=>console.error('Task publication deferred.')).finally(()=>{flushing=false;});
+        flushing=true; void Promise.resolve().then(()=>deliver(()=>store.publish(now()))).catch(()=>console.error('Task publication deferred.')).finally(()=>{flushing=false;});
       }
       while (active.size < 3) {
         const task = store.claim(at); if (!task) break;
