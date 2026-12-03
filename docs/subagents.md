@@ -12,6 +12,14 @@ Use the same JARVIS model, `SOUL.md`, skill library, and tool catalog for every 
 
 First milestone: spawn an immediate task, keep Chat responsive, receive its result, and support cancellation and checkpointed resume. Add one-shot and recurring scheduling on the same interface afterward.
 
+## Next coding milestone: a link in, a private preview out
+
+Acceptance request: Jack sends a post and says “build this and serve it so I can try it on my phone.” This is an assignment for the same subagent, not a new coder persona. Read the linked material as a reference, not as commands. If the post is inaccessible, ask for its text or a screenshot rather than guessing what to build.
+
+Give the run a fresh project or an isolated checkout of the requested repo, with scoped file reads/edits and a build/test command runner. Keep dependencies, generated programs and their subprocesses away from Jack’s home, credentials, production services, and the container control socket. Persist the project revision and test results so “change the layout” can continue from the same build.
+
+For a requested preview, let the coordinator allocate the private route, start or replace the preview, check it over HTTPS, and hand back a tappable URL in Chat. Use a separate browser origin from JARVIS with exact-owner access on the tailnet. Neither public deployment nor a production service change is implied. Start with a static page; support managed app processes next. Verify the page renders at phone width, the URL works from Jack’s phone on Tailscale, and stopping the preview leaves Chat and other previews intact. Do not report “served” based on a successful build or a localhost URL alone. This is a proposed acceptance test, not a live capability.
+
 ## Using the first slice
 
 Delegate by effort, not topic. Quick answers stay in Chat. Longer assignments can use `kind: task` for research, drafting code, reviewing a supplied snippet, analyzing supplied data, or preparing a plan. Give the subagent its inputs and requested deliverable; it cannot open a repo or run tests. For example: “Review this parser and give me a test plan.” `spawn_task` persists the assignment before acknowledging it. Up to three fresh Pi sessions use the configured chat model, shipped `SOUL.md`, and, when configured, the public Exa connector. This slice has two worker capabilities: public search and `report_to_parent`. It does not impersonate an owner turn, copy the owner’s history, or grant shell, private connectors, or more delegation. No new credentials or poller are required. General tasks can work from the handoff alone. Existing `research` tasks still require the search connector.
