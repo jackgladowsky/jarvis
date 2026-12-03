@@ -72,7 +72,6 @@ time, .result-meta { font-family: var(--mono); font-variant-numeric: tabular-num
 @keyframes enter { from { opacity: .25; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 time { color: var(--secondary); font-size: 10px; }
 .assistant { align-self: stretch; }
-.assistant .message-text > :is(p, ul, ol, blockquote) { max-width: 82ch; }
 .message-text { font: 15.5px/1.65 var(--prose); overflow-wrap: anywhere; }
 .user { align-self: flex-end; max-width: min(85%, 66ch); }
 .user .message-text { white-space: pre-wrap; padding: 6px 10px; border-radius: var(--corner); background: color-mix(in srgb, var(--copper) 5%, var(--ink)); }

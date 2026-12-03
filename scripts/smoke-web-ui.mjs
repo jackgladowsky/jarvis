@@ -164,6 +164,12 @@ try {
   assert.ok(await centered('.thread')); assert.ok(await centered('.dock'));
   assert.equal(await widthOf('.thread'), await widthOf('.dock'));
   assert.ok(await widthOf('.thread') < 0.7 * await widthOf('.chat'));
+  const replySpansLane = () => ev(`(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect();
+    const reply = rect('.assistant .message-text > p'), bubble = rect('.user .message-text');
+    return reply.left < bubble.left && Math.abs(reply.right - bubble.right) < 1;
+  })()`);
+  assert.ok(await replySpansLane(), 'Reply prose should reach the right edge of the user bubble');
   await screenshot('wide-chat'); await size(1280, 800);
   for (let i = 0; i < 24; i++) {
     const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); m.activity = { count: 1, durationMs: 1380, tools: [{ name: 'search_memory', status: 'done' }] }; messages.push(m);
@@ -179,6 +185,7 @@ try {
   await shown('Note 23.'); assert.ok(await inlineFooter()); await ev("document.querySelector('.thread article:last-child .activity summary').click()"); await shown('Search conversation history');
   await ev("document.querySelector('.thread article:last-child .activity summary').click()"); assert.ok(await toolsBelowChat());
   await size(280, 700, true);
+  assert.ok(await replySpansLane());
   assert.equal(await widthOf('.dock'), await ev("document.querySelector('.chat').clientWidth"));
   assert.equal(await ev("document.querySelector('.workspace-nav a:last-child').getBoundingClientRect().right <= document.querySelector('.workspace-nav').getBoundingClientRect().right"), true);
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
