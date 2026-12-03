@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 const month = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
@@ -36,16 +36,15 @@ function Scratchpad() {
     <textarea id="scratchpad" rows={4} maxLength={12000} placeholder="Jot down a thought…" value={note} onChange={e => {
       const value = e.target.value; setNote(value);
       try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); setFailed(false); } catch { setFailed(true); }
-    }} /><small role="status">{failed ? 'Not saved — browser storage unavailable.' : 'Only in this browser · Not shared with chat'}</small>
+    }} />{failed && <small role="alert">Not saved — browser storage unavailable.</small>}
   </div></section>;
 }
 
-export const Dashboard = memo(function Dashboard({ busy, approvals, live }: { busy: boolean; approvals: number; live: boolean }) {
+export const Dashboard = memo(function Dashboard({ busy, approvals, children }: { busy: boolean; approvals: number; children: ReactNode }) {
   return <main className="home" aria-label="Dashboard"><div className="home-column">
-    <section><h2>Workspace</h2><div className="home-panel home-launch"><div><small>JARVIS / PERSONAL WORKSPACE</small><h1>Ask Jarvis</h1><p>Pick up your conversation or start with a question.</p></div>
-      <a className="open-chat" href="#chat">Open chat <span aria-hidden="true">→</span></a>
-      <div className="home-session" role="status"><span className="channel"><i className={busy ? 'working' : live ? 'online' : ''} />{approvals ? 'Approval waiting in Chat' : busy ? 'Jarvis is responding in Chat' : live ? 'Connected' : 'Connecting'}</span></div>
-    </div></section>
+    <section><div className="home-chat-heading"><h2>Chat</h2>{(busy || approvals > 0) && <a href="#chat" role="status">{approvals ? 'Review approval' : 'Responding…'}</a>}</div>
+      {children}
+    </section>
     <Scratchpad />
   </div><Today /></main>;
 });

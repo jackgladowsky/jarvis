@@ -107,6 +107,5 @@ export function FindMessage({ messages, onClose, onSelect }: { messages: Message
       const at = term ? m.text.toLowerCase().indexOf(term) : 0;
       return <button key={m.id} type="button" onClick={() => onSelect(m.id)}><span className="result-meta">{m.role === 'assistant' ? 'Jarvis' : 'You'} · {dayLabel(m)} · <Clock time={m.time} /></span><span className="excerpt">{at > 28 ? '…' : ''}{m.text.slice(Math.max(0, at - 28), at)}<mark>{m.text.slice(at, at + term.length)}</mark>{m.text.slice(at + term.length, at + term.length + 110)}</span></button>;
     })}{!found.length && <p className="no-results">{term ? 'No matching messages.' : 'No messages yet.'}</p>}</div>
-    <footer>Searches only the messages loaded in this conversation.</footer>
   </dialog>;
 }

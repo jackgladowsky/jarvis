@@ -1,6 +1,6 @@
 # JARVIS dashboard and chat
 
-The private `/jarvis/` URL opens the native Dashboard. Dashboard and Chat (`#chat`) are views in one React app: switching uses browser history without reloading the document, restarting streams, or clearing the chat draft. The dashboard’s clock, month calendar, chat status and scratchpad require no Glance server. Its scratchpad is a device-local note on the JARVIS origin; it does not read the old Glance scratchpad or send notes to the model. Both views use the existing owner workspace access checks. Deploy and roll back with the [UI-only procedure](setup.md#host-private-web-chat).
+The private `/jarvis/` URL opens the native Dashboard. Dashboard and Chat (`#chat`) are views in one React app: switching uses browser history without reloading the document, restarting streams, or clearing the chat draft. The dashboard message box shares Chat’s draft and reply target. Submitting sends once and opens Chat without reloading. The clock, calendar and scratchpad require no Glance server. Its scratchpad is a device-local note on the JARVIS origin; it does not read the old Glance scratchpad or send notes to the model. Both views use the existing owner workspace access checks. Deploy and roll back with the [UI-only procedure](setup.md#host-private-web-chat).
 
 ## Optional legacy Glance dashboard
 
