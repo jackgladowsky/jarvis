@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants as fs } from 'node:fs';
-import { open, readdir } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseFrontmatter } from '@earendil-works/pi-coding-agent';
 
@@ -63,6 +63,33 @@ async function readSkill(root, name, list) {
     await walk(folder, '', 0);
     return { name, revision, markdown, files: files.sort() };
   } finally { await folder.close(); }
+}
+
+// Reserve a fresh name, never adopt an existing folder (including an empty one).
+// Only publish SKILL.md once its complete, approved contents have been written.
+export async function installNewSkill(dir, name, markdown, check) {
+  if (!validName(name) || Buffer.byteLength(markdown) > maxBytes) throw new Error('Invalid new skill');
+  const parent = await directory(dir, true);
+  try {
+    const path = join(fdPath(parent), 'skills');
+    await mkdir(path, { mode: 0o700, recursive: true });
+    const root = await directory(path, true);
+    try {
+      const dest = join(fdPath(root), name);
+      check();
+      try { await mkdir(dest, { mode: 0o700 }); }
+      catch (e) { if (e.code === 'EEXIST') throw new Error('Skill name already exists; nothing replaced'); throw e; }
+      const folder = await directory(dest, true);
+      const tmp = join(fdPath(folder), '.pending');
+      try {
+        await writeFile(tmp, markdown, { flag: 'wx', mode: 0o600 });
+        check();
+        await rename(tmp, join(fdPath(folder), 'SKILL.md'));
+      } catch (e) { await unlink(tmp).catch(() => {}); await rmdir(dest).catch(() => {}); throw e; }
+      finally { await folder.close(); }
+    } finally { await root.close(); }
+  } finally { await parent.close(); }
+  return { name, revision: createHash('sha256').update(markdown).digest('hex') };
 }
 
 export async function catalog(dir, names) {

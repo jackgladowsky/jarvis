@@ -11,7 +11,7 @@ import './style.css';
 
 import { currentPage, navigate, PageLink, type Page } from './routes';
 
-const permissionTitle: Record<string, string> = { create_event: 'Create calendar event?', update_event: 'Move calendar event?', delete_event: 'Delete calendar event?', get_thread: 'Read Gmail thread?', search_threads: 'Search Gmail?', list_events: 'List primary calendar events?', search_events: 'Search primary calendar?' };
+const permissionTitle: Record<string, string> = { create_skill: 'Save this new skill?', create_event: 'Create calendar event?', update_event: 'Move calendar event?', delete_event: 'Delete calendar event?', get_thread: 'Read Gmail thread?', search_threads: 'Search Gmail?', list_events: 'List primary calendar events?', search_events: 'Search primary calendar?' };
 const choiceLabels = { ALLOW_ONCE: 'Allow once', DENY_ONCE: 'Deny', ALLOW_TOOL_ALWAYS: 'Always allow this tool' };
 type Choice = keyof typeof choiceLabels;
 type Approval = { id: string; name: string; target: string; expiresAt: number; write?: boolean; local?: boolean; choices: Choice[] };
@@ -111,7 +111,7 @@ function App() {
     document.addEventListener('visibilitychange', prune);
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', prune); };
   }, [cards]);
-  async function decide(id: string, choice: Choice, writeShown?: boolean) {
+  async function decide(id: string, choice: Choice, writeShown?: boolean | 'create_skill') {
     if (deciding) return;
     setDeciding(id); setError('');
     try {
@@ -215,10 +215,10 @@ function App() {
         </div>}
       </div>
       <div className="dock-wrap"><div className="dock">{away && <button className="latest" type="button" onClick={latest}><Icon name="down" /> Latest messages</button>}{error && <p className="error" role="alert">{error}</p>}
-        {cards.map(card => <section className="permission" aria-label="Google permission" key={card.id}><strong>{permissionTitle[card.name] ?? card.name}</strong><p><code dir="auto">{card.target}</code></p>
-          <small>{card.write ? `${card.local ? 'JARVIS confirmation' : 'Google approval'} · Changes the calendar; guests may be notified` : 'Read-only'} · {card.choices.includes('ALLOW_TOOL_ALWAYS') ? 'Always allow applies to future uses of this Google tool.' : 'This decision applies to this request.'}</small>
+        {cards.map(card => <section className="permission" aria-label={card.name === 'create_skill' ? 'Skill permission' : 'Google permission'} key={card.id}><strong>{permissionTitle[card.name] ?? card.name}</strong><p><code dir="auto">{card.target}</code></p>
+          <small>{card.name === 'create_skill' ? 'Saves this Markdown in your private skill library. Does not run it or replace an existing skill.' : card.write ? `${card.local ? 'JARVIS confirmation' : 'Google approval'} · Changes the calendar; guests may be notified` : 'Read-only'} · {card.choices.includes('ALLOW_TOOL_ALWAYS') ? 'Always allow applies to future uses of this Google tool.' : 'This decision applies to this request.'}</small>
           <small>Closes automatically at {new Date(card.expiresAt).toLocaleTimeString()} if you don’t choose.</small>
-          <div>{card.choices.map(c => <button disabled={!!deciding} type="button" key={c} onClick={() => void decide(card.id, c, card.write)}>{choiceLabels[c]}</button>)}</div></section>)}
+          <div>{card.choices.map(c => <button disabled={!!deciding} type="button" key={c} onClick={() => void decide(card.id, c, card.name === 'create_skill' ? 'create_skill' : card.write)}>{card.name === 'create_skill' && c === 'ALLOW_ONCE' ? 'Save skill' : choiceLabels[c]}</button>)}</div></section>)}
         {replyPreview}<Composer {...composerProps} inputRef={composer} />
         <div className="chat-tools">
           <button className="find-button" type="button" aria-label="Find a message" onClick={() => setFinding(true)}><Icon name="search" /><span>Find</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>

@@ -93,7 +93,7 @@ async function main() {
     tools.push(...createGoogleTools(entry, { dir: join(dir, p.store ?? p.id), clientDir: join(dir, p.clientStore ?? p.id), record,
       ask: req => standalone ? approvals.ask(req) : lane.waitForTap(() => buttons.ask(req)) }));
   }
-  const skills = process.env.JARVIS_SKILLS === 'off' ? undefined : createOwnerSkills({ dir, ownerId: owner, record });
+  const skills = process.env.JARVIS_SKILLS === 'off' ? undefined : createOwnerSkills({ dir, ownerId: owner, record, ...(standalone && { ask: req => approvals.ask(req) }) });
   if (skills) tools.push(...skills.tools);
   if (process.env.JARVIS_SEARCH_MEMORY !== 'off') {
     memory = createSearchMemory({ dir, ownerId: owner, sessionId, record,

@@ -4,13 +4,14 @@ import { chmod, link, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOwnerSkills } from '../src/skills/owner-skills.mjs';
+import { createWebApprovals } from '../src/web/approvals.mjs';
 import { withWebOwnerTurn } from '../src/owner-turn.mjs';
 
-async function fixture(t, load) {
+async function fixture(t, load, ask) {
   const dir = await mkdtemp(join(tmpdir(), 'jarvis-skills-'));
   const root = join(dir, 'skills'); await mkdir(root, { mode: 0o700 });
   const events = [], inputs = [];
-  const create = () => createOwnerSkills({ dir, ownerId: 41, record: async e => events.push(e), load: load ?? (async () => ({
+  const create = () => createOwnerSkills({ dir, ownerId: 41, ask, record: async e => events.push(e), load: load ?? (async () => ({
     async embed(s) { inputs.push(s); return new Float32Array(/cancel|terminate/i.test(s) ? [1,0] : [0,1]); }, close() {},
   })) });
   let service = create();
@@ -23,6 +24,35 @@ async function fixture(t, load) {
       await writeFile(join(path, 'SKILL.md'), text, { mode: 0o600 }); return text; } };
 }
 const owner = fn => withWebOwnerTurn(41, 'fixture', fn);
+
+test('create_skill saves only the reviewed Markdown, once, without replacing or following existing paths', async t => {
+  const approvals = createWebApprovals({ owner: 41, record: async () => {} }); t.after(() => approvals.close());
+  const f = await fixture(t, undefined, req => approvals.ask(req));
+  const args = { name: 'tutor', description: 'Tutor: ask questions.', body: 'Ask one question at a time.' };
+  const call = (overrides = {}) => owner(() => f.call('create_skill', { ...args, ...overrides }));
+  await assert.rejects(f.call('create_skill', args), /active owner/);
+  await assert.rejects(call({ name: '../escape' }), /Invalid/);
+  await assert.rejects(call({ body: 'x'.repeat(32768) }), /32 KiB/);
+  async function review(choice) {
+    const shown = Promise.withResolvers(); const unsub = approvals.subscribe(cards => { if (cards.length) shown.resolve(cards[0]); });
+    const save = call(); const card = await shown.promise; unsub();
+    assert.equal(await approvals.decide(card.id, 'ALLOW_TOOL_ALWAYS', 'create_skill'), false);
+    assert.equal(await approvals.decide(card.id, 'ALLOW_ONCE', true), false);
+    assert.equal(await approvals.decide(card.id, choice, 'create_skill'), true);
+    return { save, card };
+  }
+  await rm(f.root, { recursive: true });
+  await assert.rejects((await review('DENY_ONCE')).save, /permission denied/);
+  await assert.rejects(readFile(join(f.root, 'tutor/SKILL.md')), { code: 'ENOENT' });
+  const { card, save } = await review('ALLOW_ONCE'); const saved = await save;
+  const [loaded] = (await owner(() => f.call('load_skills', { names: ['tutor'] }))).skills;
+  assert.equal(loaded.markdown, card.target); assert.equal(loaded.revision, saved.revision);
+  assert.equal((await owner(() => f.call('search_skills', { query: 'tutor' }))).matches[0].name, 'tutor');
+  await assert.rejects((await review('ALLOW_ONCE')).save, /already exists/);
+  await rm(join(f.root, 'tutor'), { recursive: true }); await symlink(f.dir, join(f.root,'tutor'));
+  await assert.rejects((await review('ALLOW_ONCE')).save, /already exists/);
+  await assert.rejects(readFile(join(f.dir, 'SKILL.md')), { code: 'ENOENT' });
+});
 
 test('skill search indexes late sections, caches vectors across restarts and reconciles edits and deletions', async t => {
   const f = await fixture(t);

@@ -1,6 +1,8 @@
 # Owner-installed workflow skills
 
-Install skills under **`~/.jarvis/skills/<name>/SKILL.md`**, outside the checkout and tool workspace. Nothing is discovered from `~/jarvis/.agents`, Pi packages or parent directories. The primary owner chat (standalone web or verified Telegram) gets two read-only tools. The legacy web mirror gets neither.
+Install skills under **`~/.jarvis/skills/<name>/SKILL.md`**, outside the checkout and tool workspace. Nothing is discovered from `~/jarvis/.agents`, Pi packages or parent directories. The primary owner chat (standalone web or verified Telegram) can search and load skills. The standalone owner web chat can also create them. The legacy web mirror has no skill tools.
+
+**Create from chat:** Paste the workflow and ask, for example, “Save this as a skill called `compare-quotes`.” JARVIS proposes the name, description and Markdown body. Review the exact file and click **Save skill**. `create_skill` installs one new `SKILL.md`; it cannot overwrite an existing folder, add scripts or execute the workflow. Denying or letting the card expire saves nothing. A saved skill can be loaded immediately without a restart. An optional authoring guide is in [`examples/skills/skill-author/SKILL.md`](../examples/skills/skill-author/SKILL.md).
 
 ```sh
 install -d -m 700 ~/.jarvis/skills ~/.jarvis/skills/compare-quotes

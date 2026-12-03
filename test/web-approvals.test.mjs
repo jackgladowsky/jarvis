@@ -40,7 +40,7 @@ test('an unattended expiry releases the lane, publishes removal and never grants
   const lane = createApprovalLane(), decisions = [], snapshots = [], a = createWebApprovals({ owner, ttl: 40, record: async e => decisions.push(e) });
   a.subscribe(cards => snapshots.push(cards));
   const ask = id => lane.run(() => withWebOwnerTurn(owner, id, () => a.ask(request)), () => assert.fail('lane still busy'));
-  await assert.rejects(ask('first'), /permission request ended/);
+  await assert.rejects(ask('first'), /permission request ended/i);
   const stale = snapshots[0][0];
   assert.deepEqual(snapshots.at(-1), []); assert.deepEqual(decisions, []);
   const next = ask('second'); await Promise.resolve();

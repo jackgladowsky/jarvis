@@ -3,9 +3,9 @@ import { lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { loadMiniLM, vectorVersion } from '../memory/minilm.mjs';
-import { currentOwnerId } from '../owner-turn.mjs';
+import { currentOwnerId, currentOwnerTurn } from '../owner-turn.mjs';
 import { guardTool } from '../turn-tools.mjs';
-import { catalog, validName } from './catalog.mjs';
+import { catalog, installNewSkill, validName } from './catalog.mjs';
 
 function chunks({ name, description, body }) {
   // Index routing metadata separately, then bounded passages through the *whole*
@@ -34,7 +34,7 @@ async function openIndex(dir) {
   } finally { await h.close(); }
 }
 
-export function createOwnerSkills({ dir, ownerId, record, load = loadMiniLM }) {
+export function createOwnerSkills({ dir, ownerId, record, ask, load = loadMiniLM }) {
   let model, db, closed = false, pending = Promise.resolve();
   function check(signal) {
     signal?.throwIfAborted();
@@ -79,11 +79,22 @@ export function createOwnerSkills({ dir, ownerId, record, load = loadMiniLM }) {
     async execute(_id, args, signal) {
       check(signal);
       if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some(k => !Object.hasOwn(properties, k))) throw new Error('Invalid skill arguments');
-      const data = await execute(args, signal); check(signal);
+      const data = await execute(args, signal, _id); check(signal);
       return { content: [{ type: 'text', text: JSON.stringify(data) }], details: {} };
     },
   }, record, { capability: 'skills' });
   return { tools: [
+    ...(ask ? [tool('create_skill', 'Propose a new Markdown workflow from the owner’s instructions. Shows the exact file for one-time approval; cannot replace skills or install scripts.',
+      { name: { type: 'string', maxLength: 64 }, description: { type: 'string', maxLength: 1024 }, body: { type: 'string', maxLength: 32768 } }, ['name','description','body'], async ({ name, description, body }, signal, toolCallId) => {
+        if (currentOwnerTurn()?.surface !== 'web') throw new Error('Creating skills requires the owner web chat');
+        if (!validName(name) || typeof description !== 'string' || !description.trim() || description.length > 1024 ||
+            typeof body !== 'string' || !body.trim() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(description + body)) throw new Error('Invalid skill name, description or body');
+        const markdown = `---\nname: ${name}\ndescription: ${JSON.stringify(description.trim())}\n---\n${body}\n`;
+        if (Buffer.byteLength(markdown) > 32768) throw new Error('Skill exceeds 32 KiB');
+        if (await ask({ name: 'create_skill', target: markdown, choices: ['ALLOW_ONCE','DENY_ONCE'], local: true, signal, toolCallId }) !== 'ALLOW_ONCE') throw new Error('Skill not saved: permission denied');
+        check(signal);
+        return installNewSkill(dir, name, markdown, () => check(signal));
+      })] : []),
     tool('search_skills', 'Find owner-installed workflow skills by meaning. Returns candidate names and excerpts, not instructions to execute.',
       { query: { type: 'string', maxLength: 512 }, limit: { type: 'integer', minimum: 1, maximum: 8 } }, ['query'], ({ query, limit = 5 }, signal) => {
         if (typeof query !== 'string' || !query.trim() || query.length > 512 || !Number.isInteger(limit) || limit < 1 || limit > 8) throw new Error('Invalid skill search');
