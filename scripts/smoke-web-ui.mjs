@@ -147,8 +147,10 @@ try {
   const desktopLane = await widthOf('.dock'); await size(1920, 1000);
   const chatAligned = () => ev(`['left','right'].every(edge => Math.abs(document.querySelector('.chat').getBoundingClientRect()[edge] - document.querySelector('.workspace-nav').getBoundingClientRect()[edge]) < 1)`);
   assert.ok(await chatAligned()); assert.ok(await widthOf('.dock') > desktopLane);
-  assert.equal(await widthOf('.thread'), await ev("document.querySelector('.scroll').clientWidth"));
-  assert.equal(await widthOf('.dock'), await ev("document.querySelector('.chat').clientWidth"));
+  const centered = selector => ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 8; })()`);
+  assert.ok(await centered('.thread')); assert.ok(await centered('.dock'));
+  assert.equal(await widthOf('.thread'), await widthOf('.dock'));
+  assert.ok(await widthOf('.thread') < 0.7 * await widthOf('.chat'));
   await screenshot('wide-chat'); await size(1280, 800);
   for (let i = 0; i < 24; i++) {
     const m = row(`Note ${i}. ${'A line of sample conversation. '.repeat(5)}`, 'assistant', 'telegram'); m.activity = { count: 1, durationMs: 1380, tools: [{ name: 'search_memory', status: 'done' }] }; messages.push(m);
@@ -158,6 +160,7 @@ try {
   await shown('Note 23.'); await ev("document.querySelector('.thread article:last-child summary').click()"); await shown('Search conversation history');
   await ev("document.querySelector('.thread article:last-child summary').click()"); assert.ok(await toolsBelowChat());
   await size(280, 700, true);
+  assert.equal(await widthOf('.dock'), await ev("document.querySelector('.chat').clientWidth"));
   assert.equal(await ev("document.querySelector('.workspace-nav a:last-child').getBoundingClientRect().right <= document.querySelector('.workspace-nav').getBoundingClientRect().right"), true);
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
   await size(390, 844, true); assert.ok(await chatAligned()); assert.ok(await toolsBelowChat()); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });

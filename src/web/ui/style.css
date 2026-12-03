@@ -64,7 +64,8 @@ kbd { border: 1px solid var(--line); background: var(--surface); border-radius: 
 @keyframes unfold { from { opacity: 0; transform: scaleY(.65); } to { opacity: 1; transform: none; } }
 @keyframes breathe { 50% { opacity: .35; } }
 .scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.thread, .dock, .empty { width: 100%; min-width: 0; padding-inline: 12px; }
+/* Keep the frame full width, not the distance between speakers. */
+.thread, .dock, .empty { width: min(100%, clamp(46rem, 58vw, 62rem)); margin-inline: auto; min-width: 0; padding-inline: 12px; }
 .thread { display: flex; flex-direction: column; padding-block: 18px 24px; gap: 24px; }
 .date-line { align-self: stretch; display: flex; align-items: center; gap: 13px; color: var(--secondary); font-size: 10px; letter-spacing: .045em; margin: 13px 0 3px; }
 .date-line::after { content: ''; flex: 1; height: 1px; background: var(--hairline); }
