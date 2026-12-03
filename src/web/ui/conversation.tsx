@@ -1,4 +1,4 @@
-import { Fragment, lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import type { ComponentType } from 'react';
 import type { Components } from 'react-markdown';
 import Markdown from 'react-markdown';
@@ -13,9 +13,6 @@ const paths: Record<Glyph, string> = {
 };
 export function Icon({ name }: { name: Glyph }) {
   return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
-}
-export function Mark() {
-  return <svg className="mark" aria-hidden="true" viewBox="0 0 28 28" fill="currentColor"><path d="M4 19 13 4h5L9 19zm7 3L22 4h5L16 22zM2 24h12l-2 3H0z" /></svg>;
 }
 
 // A folded ribbon drawn in strokes, not a downloaded illustration. The edge
@@ -64,31 +61,31 @@ function CopyButton({ text, kind = 'reply' }: { text: string; kind?: 'reply' | '
 const toolLabels = new Map(Object.entries({ search_memory: 'Search conversation history', jarvis_bash: 'Run host command',
   jarvis_read: 'Read file', tool_search: 'Find tools', exa__web_search_exa: 'Search the web',
   gmail__search_threads: 'Search Gmail', gmail__get_thread: 'Read Gmail thread' }));
-function ReplyActivity({ activity: a }: { activity?: Activity }) {
-  const elapsed = a && (a.durationMs < 1000 ? `${a.durationMs} ms` : `${(a.durationMs / 1000).toFixed(1)} s`);
-  const count = a && `${a.count} tool ${a.count === 1 ? 'call' : 'calls'}`;
-  return <details className="activity"><summary>Activity{a && <small>{a.count ? count : elapsed}</small>}</summary>
-    <div className="activity-body">{!a ? 'No activity record for this message.' : <>
-      <p>{a.count ? `${count} during this reply · ${elapsed}` : `Answered without calling tools · ${elapsed}`}</p>
+function ReplyActivity({ activity: a }: { activity: Activity }) {
+  const elapsed = a.durationMs < 1000 ? `${a.durationMs} ms` : `${(a.durationMs / 1000).toFixed(1)} s`;
+  const count = `${a.count} tool ${a.count === 1 ? 'call' : 'calls'}`;
+  return <details className="activity"><summary>Activity <small>{count}</small></summary>
+    <div className="activity-body"><p>{count} during this reply · {elapsed}</p>
       {a.tools.length > 0 && <ol>{a.tools.map((tool, i) => <li key={i}><span title={tool.name}>{toolLabels.get(tool.name) ?? tool.name}</span>
         <small data-status={tool.status}>{tool.status === 'done' ? 'Completed' : tool.status === 'error' ? 'Failed' : 'Not confirmed'}</small></li>)}</ol>}
       {a.count > a.tools.length && <p>+{a.count - a.tools.length} more calls</p>}
-    </>}</div>
+    </div>
   </details>;
 }
 const Entry = memo(function Entry({ m, onReply }: { m: Message; onReply: (m: Message) => void }) {
-  return <article id={`message-${m.id}`} tabIndex={-1} className={`message ${m.role}`}>
-    <div className="byline">{m.role === 'assistant' && <Mark />}<b>{m.role === 'assistant' ? 'Jarvis' : 'You'}</b><Clock time={m.time} />{m.surface === 'telegram' && <span className="source">Telegram</span>}</div>
-    {m.replyTo && <small className="reply-reference">Reply to message #{m.replyTo}</small>}
+  const author = m.role === 'assistant' ? 'Jarvis' : 'You';
+  return <article id={`message-${m.id}`} tabIndex={-1} aria-label={author} className={`message ${m.role}`}>
     <div className="message-text">{m.role === 'assistant' ? <RichText text={m.text} /> : m.text}</div>
-    <div className="reply-footer">{m.role === 'assistant' && <><ReplyActivity activity={m.activity} /><CopyButton text={m.text} /></>}<button className="reply-link" onClick={() => onReply(m)}>Reply</button></div>
+    {m.role === 'assistant' && m.activity && m.activity.count > 0 && <ReplyActivity activity={m.activity} />}
+    <details className="message-meta"><summary title={`${dayLabel(m)} · Message actions`} aria-label={`${author}, ${dayLabel(m)}, ${clock.format(new Date(m.time))}. Message actions`}><Clock time={m.time} /></summary>
+      {m.replyTo && <small className="reply-reference">Reply to message #{m.replyTo}</small>}
+      <button className="reply-link" onClick={e => { e.currentTarget.closest('details')!.open = false; onReply(m); }}>Reply</button>
+      {m.role === 'assistant' && <CopyButton text={m.text} />}
+    </details>
   </article>;
 });
 export const Entries = memo(function Entries({ messages, onReply }: { messages: Message[]; onReply: (m: Message) => void }) {
-  return <>{messages.map((m, i) => <Fragment key={m.id}>
-    {(!i || dayLabel(messages[i - 1]) !== dayLabel(m)) && <div className="date-line"><span>{dayLabel(m)}</span></div>}
-    <Entry m={m} onReply={onReply} />
-  </Fragment>)}</>;
+  return <>{messages.map(m => <Entry key={m.id} m={m} onReply={onReply} />)}</>;
 });
 
 export function FindMessage({ messages, onClose, onSelect }: { messages: Message[]; onClose: () => void; onSelect: (id: number) => void }) {

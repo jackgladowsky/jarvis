@@ -140,9 +140,10 @@ try {
   await wait(() => ev("document.querySelector('button[aria-label=Copied]') !== null"));
   const clipboard = await cdp('Runtime.evaluate', { expression: 'navigator.clipboard.readText()', awaitPromise: true, returnByValue: true });
   assert.equal(clipboard.result.value, 'const tag = "<b>";');
-  assert.equal(await ev("document.querySelector('.assistant:last-child details').open"), false);
-  await ev("document.querySelector('.assistant:last-child summary').click()"); await shown('Answered without calling tools');
-  await ev("document.querySelector('.assistant:last-child summary').click()");
+  assert.equal(await ev("document.querySelector('.thread .activity, .thread .byline, .thread .date-line')"), null);
+  assert.ok(await ev("Array.from(document.querySelectorAll('.thread .message')).every(el => el.firstElementChild.matches('.message-text') && el.lastElementChild.querySelector('summary time[datetime]') && !el.innerText.includes('Reply'))"));
+  await ev("document.querySelector('.user .message-meta summary').click(); document.querySelector('.user .reply-link').click()"); await shown('Reply to you');
+  await ev("document.querySelector('[aria-label=\"Cancel reply\"]').click()");
   await wait(() => subscribers.size); await delay(240); await screenshot('desktop-chat');
   const desktopLane = await widthOf('.dock'); await size(1920, 1000);
   const chatAligned = () => ev(`['left','right'].every(edge => Math.abs(document.querySelector('.chat').getBoundingClientRect()[edge] - document.querySelector('.workspace-nav').getBoundingClientRect()[edge]) < 1)`);
@@ -157,8 +158,8 @@ try {
     for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(m)}\n\n`);
   }
   const toolsBelowChat = () => ev("document.querySelector('.chat').firstElementChild.matches('.scroll') && document.querySelector('.find-button').getBoundingClientRect().top >= document.querySelector('.chat .composer').getBoundingClientRect().bottom");
-  await shown('Note 23.'); await ev("document.querySelector('.thread article:last-child summary').click()"); await shown('Search conversation history');
-  await ev("document.querySelector('.thread article:last-child summary').click()"); assert.ok(await toolsBelowChat());
+  await shown('Note 23.'); await ev("document.querySelector('.thread article:last-child .activity summary').click()"); await shown('Search conversation history');
+  await ev("document.querySelector('.thread article:last-child .activity summary').click()"); assert.ok(await toolsBelowChat());
   await size(280, 700, true);
   assert.equal(await widthOf('.dock'), await ev("document.querySelector('.chat').clientWidth"));
   assert.equal(await ev("document.querySelector('.workspace-nav a:last-child').getBoundingClientRect().right <= document.querySelector('.workspace-nav').getBoundingClientRect().right"), true);

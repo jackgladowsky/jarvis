@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Entries, FindMessage, Fold, Icon, Mark, RichText } from './conversation';
+import { Entries, FindMessage, Fold, Icon, RichText } from './conversation';
 import type { Message } from './conversation';
 import { Dashboard } from './dashboard';
 import { Composer } from './composer';
@@ -210,8 +210,8 @@ function App() {
       <div className="scroll" ref={scroll} onScroll={e => { if (page !== 'chat') return; const el = e.currentTarget; pin.current = el.scrollHeight - el.scrollTop - el.clientHeight < 85; setAway(!pin.current); }}>
         {empty ? <section className="empty"><div className="empty-rule" /><h2>Start a conversation.</h2></section>
         : <div className="thread" role="log" aria-label="Conversation messages" aria-live="off"><Entries messages={messages} onReply={selectReply} />
-          {pending !== null && <article className="message user"><div className="byline"><b>You</b></div><div className="message-text">{pending}</div></article>}
-          {busy && !answered && <article className="message assistant"><div className="byline"><Mark /><b>Jarvis</b></div>{visibleReply ? <div className="message-text streaming"><RichText text={visibleReply} /></div> : <div className="waiting" role="status"><i /><i /><i /><span>{pending !== null ? 'Sending' : 'Thinking'}</span></div>}</article>}
+          {pending !== null && <article className="message user" aria-label="You"><div className="message-text">{pending}</div></article>}
+          {busy && !answered && <article className="message assistant" aria-label="Jarvis">{visibleReply ? <div className="message-text streaming"><RichText text={visibleReply} /></div> : <div className="waiting" role="status"><i /><i /><i /><span>{pending !== null ? 'Sending' : 'Thinking'}</span></div>}</article>}
         </div>}
       </div>
       <div className="dock-wrap"><div className="dock">{away && <button className="latest" type="button" onClick={latest}><Icon name="down" /> Latest messages</button>}{error && <p className="error" role="alert">{error}</p>}
