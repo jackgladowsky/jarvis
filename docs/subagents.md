@@ -12,6 +12,10 @@ Use the same JARVIS model, `SOUL.md`, skill library, and tool catalog for every 
 
 First milestone: spawn an immediate task, keep Chat responsive, receive its result, and support cancellation and checkpointed resume. Add one-shot and recurring scheduling on the same interface afterward.
 
+## Daytime proactive review
+
+`spawn_task(kind=proactive_review, trigger=recurring, assignment=…)` creates one revocable review in authenticated owner Chat; activation alone does not create it. Its fixed slots are 8, 10, noon, 2, 4, 6 and 8 in `America/New_York`. It reads direct owner statements since the prior published check (up to 40), compares clear standing preferences with working memory, and may save one grounded edit. Memory changes use a fresh-file comparison; quoted material, temporary preferences and assistant messages are not sources of standing notes. Mail cannot write memory. A single bounded inbox search feeds a separate tool-free writer that composes the receipt, including a quiet one-liner, rather than filling in a template. No mail is sent. A connector blocker pauses the routine until resumed. The existing morning digest is independent. Use `manage_tasks` to inspect, pause, resume or cancel it.
+
 ## Static sites: a link in, a private preview out
 
 Implemented in the checkout: ask Chat to build a private static page. The coordinator uses `spawn_task` (`kind: preview`, `trigger: now`); the same subagent gets an additional project tool. Five persistent files per task: `index.html` (body fragment), `style.css`, `logic.js`, `app.js`, and `test.js`. Each is limited to 32 KiB. The build parses JS and runs synchronous logic assertions in a time/memory-limited QuickJS WASM guest. The generated DOM app runs on the client, not in the server process. The result and a verified-by-build snapshot are published together on an exact-owner GET route; the trusted wrapper isolates generated HTML in a sandboxed opaque-origin iframe. No extra DNS, public listener or production service changes. Ask to revise the same task or cancel it to take the page offline. Source remains private for future revisions.

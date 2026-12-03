@@ -58,6 +58,13 @@ export function openSharedChat(path) {
       target: id => db.prepare('SELECT id,role,substr(text,1,4096) AS text FROM messages WHERE id=?').get(id),
       recent: (limit = 100) => recentWithActivity.all(limit).reverse().map(({ snapshot, targetId, ...row }) =>
         ({ ...row, ...(snapshot && { activity: JSON.parse(snapshot) }), ...(targetId && { replyTo: targetId }) })),
+      reviewWindow(from,to) {
+        // Only direct owner messages may ground a note, never task posts, assistant text or forwarded connector output.
+        const rows=db.prepare(`SELECT id,substr(text,1,1000) AS text,length(text)>1000 AS clipped FROM messages
+          WHERE surface='web' AND role='user' AND time>? AND time<=? ORDER BY id DESC LIMIT 41`).all(new Date(from).toISOString(),new Date(to).toISOString());
+        const latest= db.prepare("SELECT max(id) AS id FROM messages WHERE role='user' AND surface='web'").get().id;
+        return {rows:rows.slice(0,40).reverse(),partial:rows.length>40 || rows.some(r=>r.clipped),current:latest===rows[0]?.id};
+      },
       // Private index source. Never expose this unbounded query through HTTP.
       webRecall: (after = 0) => db.prepare(`SELECT id,role,time,text,runId FROM messages WHERE surface='web'
         AND runId IN (SELECT runId FROM messages WHERE surface='web' AND id > ? AND role='assistant') ORDER BY id`).all(after),

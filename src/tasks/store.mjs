@@ -29,12 +29,14 @@ export function taskStore(db, append) {
   const room = () => q(`SELECT COUNT(*) AS n FROM background_tasks WHERE state IN ${states}`).get().n < 32;
   const summary = 'id,state,kind,dueAt,timeZone,dailyTime';
   return {
+    lastReceipt:id=>q("SELECT substr(text,1,2000) AS text FROM messages WHERE role='assistant' AND surface='web' AND runId GLOB ? ORDER BY id DESC LIMIT 1").get(`task:${Number(id)}:*`)?.text,
     preview:id=>q('SELECT live FROM site_previews WHERE taskId=?').get(id)?.live ?? undefined,
     get, list: () => q(`SELECT ${summary},assignment,checkpoint FROM background_tasks ORDER BY (state IN ${states}) DESC, id DESC LIMIT 32`).all(),
     enqueue(origin, call, assignment, {dueAt=null,timeZone=null,kind='research',dailyTime=null}={}) {
       const prior = q(`SELECT ${summary} FROM background_tasks WHERE origin=? AND call=?`).get(origin, call);
       if (prior) return prior;
       if (!q("SELECT 1 FROM messages WHERE role='user' AND surface='web' AND runId=?").get(origin)) throw Error('Missing verified task origin');
+      if (kind==='proactive_review' && q("SELECT id FROM background_tasks WHERE kind='proactive_review' AND state!='cancelled'").get()) throw Error('A proactive review already exists; inspect or resume it.');
       if (!room()) throw Error('Background task limit reached');
       return q(`INSERT INTO background_tasks(origin,call,assignment,state,dueAt,timeZone,kind,dailyTime) VALUES(?,?,?,?,?,?,?,?) RETURNING ${summary}`)
         .get(origin,call,redactTraceText(assignment),dueAt === null ? 'queued' : 'scheduled',dueAt,timeZone,kind,dailyTime);
@@ -50,9 +52,10 @@ export function taskStore(db, append) {
         (state='scheduled' OR (kind='reminder' AND state='done' AND delivered=0))`).run(now-catchUpMs);
       q("UPDATE background_tasks SET state='done',result=assignment WHERE state='scheduled' AND kind='reminder' AND dueAt<=?").run(now);
     },
-    claim(now = Date.now()) { return q(`UPDATE background_tasks SET state='running' WHERE id=(SELECT id FROM background_tasks WHERE kind IN ('task','research','gmail_digest','preview') AND
+    claim(now = Date.now()) { return q(`UPDATE background_tasks SET state='running' WHERE id=(SELECT id FROM background_tasks WHERE kind IN ('task','research','gmail_digest','preview','proactive_review') AND
       (state='queued' OR (state='scheduled' AND dueAt BETWEEN ? AND ?)) ORDER BY id LIMIT 1) RETURNING *`).get(now-catchUpMs,now); },
     reschedule(id,{dueAt,timeZone},dailyTime) {
+      if (get(id)?.kind==='proactive_review') throw Error('The proactive review uses fixed Eastern daytime hours.');
       if (['missed','done'].includes(get(id)?.state) && !room()) throw Error('Background task limit reached');
       return q(`UPDATE background_tasks SET state='scheduled',dueAt=?,timeZone=?,dailyTime=CASE WHEN dailyTime IS NULL THEN NULL ELSE ? END,result='',delivered=0 WHERE id=? AND dueAt IS NOT NULL AND
         (state IN ('scheduled','paused','missed') OR (kind='reminder' AND state='done' AND delivered=0)) RETURNING ${summary}`).get(dueAt,timeZone,dailyTime??get(id)?.dailyTime??null,id);
@@ -102,7 +105,7 @@ export function taskStore(db, append) {
           text:task.kind === 'reminder' ? `Reminder: ${task.result}` : `Task #${task.id} · ${task.state}\n\n${task.result}`}, false);
         if (task.dailyTime && task.state==='done') {
           const next=dailySlot(Math.max(now,task.dueAt),task.timeZone,task.dailyTime);
-          q(`UPDATE background_tasks SET state='scheduled',dueAt=?,digestCursor=CASE WHEN kind='gmail_digest' THEN dueAt ELSE NULL END,
+          q(`UPDATE background_tasks SET state='scheduled',dueAt=?,digestCursor=CASE WHEN kind IN ('gmail_digest','proactive_review') THEN dueAt ELSE NULL END,
             delivered=0,checkpoint='',result='' WHERE id=?`).run(next,task.id);
         } else q('UPDATE background_tasks SET delivered=1 WHERE id=?').run(task.id);
         db.exec('COMMIT'); return row;

@@ -1,3 +1,4 @@
+import { proactiveReviewRunner } from './tasks/proactive-review.mjs';
 import { mailDigestRunner } from './tasks/mail-digest.mjs';
 import { createBackgroundTasks, subagentRunner } from './tasks/background.mjs';
 import { randomUUID } from 'node:crypto';
@@ -113,9 +114,11 @@ async function main() {
   const subagent=subagentRunner({config:workerConfig,getSearch:()=>searchForWorkers,record,
     projectRoot:join(dir,`preview-projects-${owner}-${historyId}`),previewOrigin:primarySettings?.origin});
   const digest=mailDigestRunner({config:workerConfig,getMail:()=>mailForDigest,record});
+  const review=proactiveReviewRunner({config:workerConfig,getMail:()=>mailForDigest,notes:ownerNotes,record,
+    window:(from,to)=>web.history.reviewWindow(from,to),previous:id=>taskStore.lastReceipt(id)});
   const publicSearch = connectors => connectors.find(t => t.name === 'exa__web_search_exa' && t.jarvisCapability === 'public-web-search');
   const background = standalone && process.env.JARVIS_BACKGROUND_TASKS !== 'off' ? createBackgroundTasks({ owner, record,
-    run: (task,...rest) => (task.kind==='gmail_digest' ? digest : subagent)(task,...rest),
+    run: (task,...rest) => (task.kind==='gmail_digest' ? digest : task.kind==='proactive_review' ? review : subagent)(task,...rest),
     deliver: publish => lane.run(publish, () => false),
   }) : undefined;
   if (background) tools.push(...background.tools);

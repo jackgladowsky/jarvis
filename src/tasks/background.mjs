@@ -4,6 +4,7 @@ import { guardTool } from '../turn-tools.mjs';
 import { withWebTrace, subscribeSessionTrace } from '../trace/model-trace.mjs';
 import { openRunSession } from '../pi-session.mjs';
 import { answer } from '../chat-answer.mjs';
+import { dailySlot, reviewHours } from './daily.mjs';
 import { oneShot } from './one-shot.mjs';
 import { previewProject } from './preview.mjs';
 import { withWorkerTurn } from './worker-scope.mjs';
@@ -67,10 +68,14 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
     }},record,{capability:'tasks'});
   const timing = {at:{...text(32),description:'Local ISO date and time including UTC offset, e.g. 2027-03-01T19:00:00-05:00'}, timeZone:{...text(80),description:'Matching IANA zone, e.g. America/New_York or UTC'}};
   const receipt = row => ({...row, ...(row.dueAt != null && {dueUtc:new Date(row.dueAt).toISOString()})});
-  const tools = [tool('spawn_task','Spawn a JARVIS subagent for longer multi-step work now, once, or daily (kind=task). Give it self-contained inputs and a deliverable. It can draft or review code and analyze supplied data, or build a private static site using kind=preview, trigger=now. A preview has persistent editable project files and isolated JS tests, not a host shell. Also supports local reminders and daily Gmail digests. For recurring supply the first future local time (minute precision) and named zone; it repeats daily. A reminder posts the assignment text locally without a worker or network lookup.',
-    schema({assignment:text(2400),trigger:choices('now','once','recurring'),kind:choices('task','preview','research','reminder','gmail_digest'),...timing},['assignment','trigger']), (a,t,id) => {
+  const tools = [tool('spawn_task','Spawn a JARVIS subagent for longer multi-step work now, once, or daily (kind=task). Give it self-contained inputs and a deliverable. It can draft or review code and analyze supplied data, or build a private static site using kind=preview, trigger=now. A preview has persistent editable project files and isolated JS tests, not a host shell. Also supports local reminders, daily Gmail digests, and the owner-requested proactive_review (recurring, no at/timeZone): checks recent owner Chat for explicit durable memory changes and reads inbox summaries every two hours 8 AM–8 PM Eastern, posting a short private receipt. For recurring supply the first future local time (minute precision) and named zone; it repeats daily. A reminder posts the assignment text locally without a worker or network lookup.',
+    schema({assignment:text(2400),trigger:choices('now','once','recurring'),kind:choices('task','preview','research','reminder','gmail_digest','proactive_review'),...timing},['assignment','trigger']), (a,t,id) => {
       if (!bounded(a.assignment,2400)) throw Error('Expected a nonempty assignment');
       const kind = a.kind ?? 'task';
+      if (kind === 'proactive_review' && a.trigger === 'recurring' && a.at===undefined && a.timeZone===undefined) {
+        const timeZone='America/New_York';
+        return receipt(store.enqueue(t.runId,id,a.assignment.trim(),{kind,timeZone,dailyTime:reviewHours,dueAt:dailySlot(now(),timeZone,reviewHours)}));
+      }
       if (a.trigger === 'recurring' && ['task','gmail_digest','reminder','research'].includes(kind)) {
         const first=oneShot(a.at,a.timeZone,now());
         if (first.dueAt%60000) throw Error('Use minute precision for daily tasks');

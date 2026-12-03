@@ -50,15 +50,22 @@ function applyEdit(text, { before, after }) {
   return text.slice(0, match.index) + (after ? after + match[2] : '') + text.slice(match.index + match[0].length);
 }
 
-async function save(dir, path, args, authorize) {
+function validateEdit(args) {
+  const line = s => typeof s === 'string' && s.isWellFormed() && s.length <= maxBytes && !/[\r\n\x00]/.test(s) && (!s || s.trim());
+  if (!args || !line(args.before) || !line(args.after) || !(args.before || args.after) || Object.keys(args).some(k => !['before','after'].includes(k))) throw new Error('Supply one before and after line, not a path or whole file.');
+  if (redactTraceText(args.after) !== args.after || /-----BEGIN [\w ]*PRIVATE KEY-----/.test(args.after)) throw new Error('Do not store credentials in working memory.');
+}
+
+async function save(dir, path, args, authorize, expected) {
   authorize();
   const root = await lstat(dir);
   if (!root.isDirectory() || root.uid !== process.getuid() || (root.mode & 0o077)) throw unavailable();
   const prior = await readNotes(path);
   if (prior && (prior.stat.mode & 0o7777n) !== 0o600n) throw unavailable();
+  if (expected !== undefined && expected !== (prior?.text ?? '')) throw Error('Working memory changed since review.');
   const next = applyEdit(prior?.text ?? '', args);
   if (Buffer.byteLength(next) > maxBytes) throw new Error('Working memory exceeds 8 KiB; nothing changed.');
-  if (next === prior?.text) return;
+  if (next === prior?.text) return false;
   const tmp = join(dir, `.memory-${randomUUID()}.tmp`);
   const file = await open(tmp, 'wx', 0o600);
   try {
@@ -70,6 +77,7 @@ async function save(dir, path, args, authorize) {
     authorize();
     if (prior) await rename(tmp, path);
     else await link(tmp, path); // Never replace a file created since the initial read.
+    return true;
   } finally { await file.close(); await unlink(tmp).catch(e => { if (e.code !== 'ENOENT') throw e; }); }
 }
 
@@ -89,6 +97,13 @@ export function createOwnerNotes({ dir, ownerId, record }) {
       timestamp: messages[at].timestamp, content });
   }
   let pending = Promise.resolve();
+  const enqueue = (args,authorize,expected) => {
+    validateEdit(args);
+    const edit = pending.then(() => save(dir,path,args,authorize,expected)); pending = edit.catch(() => {}); return edit;
+  };
+  // Coordinator callbacks, never model tools. Serialize with interactive edits.
+  project.reviewSnapshot = async () => (await readNotes(path))?.text ?? '';
+  project.reviewEdit = (args,expected,authorize) => enqueue(args,authorize,expected);
   if (record) project.tool = guardTool({ name: 'update_memory', label: 'Update working memory',
     description: 'Edit one note in private MEMORY.md. Append: before empty. Correct: exact existing line in before, new line in after. Remove: after empty.',
     parameters: { type: 'object', additionalProperties: false, required: ['before', 'after'], properties: {
@@ -99,12 +114,7 @@ export function createOwnerNotes({ dir, ownerId, record }) {
         if (!turn || currentOwnerTurn() !== turn || currentOwnerId() !== ownerId || signal?.aborted) throw new Error('Working memory requires the active owner turn.');
       };
       authorize();
-      const line = s => typeof s === 'string' && s.isWellFormed() && s.length <= maxBytes && !/[\r\n\x00]/.test(s) && (!s || s.trim());
-      if (!args || !line(args.before) || !line(args.after) || !(args.before || args.after) || Object.keys(args).some(k => !['before','after'].includes(k))) throw new Error('Supply one before and after line, not a path or whole file.');
-      if (redactTraceText(args.after) !== args.after || /-----BEGIN [\w ]*PRIVATE KEY-----/.test(args.after)) throw new Error('Do not store credentials in working memory.');
-      const edit = pending.then(() => save(dir, path, args, authorize));
-      pending = edit.catch(() => {});
-      await edit; snapshots.delete(turn);
+      await enqueue(args,authorize); snapshots.delete(turn);
       return { content: [{ type: 'text', text: 'Working memory is up to date.' }], details: {} };
     },
   }, record, { capability: 'notes' });
