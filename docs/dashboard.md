@@ -8,7 +8,9 @@ The private `/jarvis/` URL opens the native Dashboard. Dashboard and Chat (`#cha
 
 System shows host one-minute load average against available cores (not CPU utilization), RAM, and used/total disk capacity for the three configured Linux mount points. An absent mount reads **Not mounted**, not the parent filesystem’s usage. Visible dashboards poll system stats every 15 seconds. These cards need the updated HTTP backend: coordinate an idle restart before publishing this UI.
 
-### YouTube · For you
+### YouTube · For you (hidden)
+
+The dashboard currently does not mount or poll this card. The integration and any existing consent are unchanged.
 
 Up to three recent public uploads from a sample of subscribed channels and two discoveries from other channels, based on a tag or category from a liked video. The reason names the liked video. Picks stay in server memory across page reloads until **Show me different videos**, a service restart, or a grant change. A reshuffle prefers videos not in the previous batch and reuses its pool for an hour to limit API quota. Small libraries or unavailable API results can yield fewer than five. This isn't YouTube Home: no browser extension, watch history, cookies, embeds or model calls. Likes and subscriptions stay out of chat and traces.
 

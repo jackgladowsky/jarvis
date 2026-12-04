@@ -110,7 +110,7 @@ try {
   await ev("document.querySelector('#passcode').focus()"); await cdp('Input.insertText', { text: 'fixture' });
   await ev("document.querySelector('form button').click()"); await wait(() => ev("!!document.querySelector('.home #scratchpad')"));
   await ev("document.querySelector('#scratchpad').focus()"); await cdp('Input.insertText', { text: 'Device-local fixture' });
-  await shown('Fixture video'); await ev(`Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Show me different videos').click()`); await shown('Different video');
+  assert.equal(await ev(`document.querySelector('.home').innerText.includes('YouTube · For you')`), false);
   await shown('Hacker News'); await shown('Not mounted'); await shown('73% left'); await shown('JARVIS tokens · last 7 days');
   await ev(`document.querySelector('button[aria-label="Refresh feeds"]').click()`); await shown('Refreshed fixture article');
   const widthOf = selector => ev(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().width`);
