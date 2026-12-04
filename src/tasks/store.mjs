@@ -61,6 +61,11 @@ export function taskStore(db, append) {
         (state IN ('scheduled','paused','missed') OR (kind='reminder' AND state='done' AND delivered=0)) RETURNING ${summary}`).get(dueAt,timeZone,dailyTime??get(id)?.dailyTime??null,id);
     },
     checkpoint(id, text) { return q("UPDATE background_tasks SET checkpoint=? WHERE id=? AND state='running'").run(redactTraceText(text), id).changes > 0; },
+    finishQuietReview(id,now) {
+      const t=get(id); if(t?.kind!=='proactive_review' || t.state!=='running' || !t.dailyTime) return false;
+      const next=dailySlot(Math.max(now,t.dueAt),t.timeZone,t.dailyTime);
+      return q("UPDATE background_tasks SET state='scheduled',digestCursor=dueAt,dueAt=?,checkpoint='Last review completed silently.',result='',delivered=0 WHERE id=? AND state='running' AND dueAt=?").run(next,id,t.dueAt).changes>0;
+    },
     finish(id, state, text, artifact) {
       if (artifact !== undefined && (typeof artifact !== 'string' || Buffer.byteLength(artifact)>200000 || get(id)?.kind!=='preview' || state!=='done')) throw Error('Invalid preview');
       db.exec('BEGIN IMMEDIATE');

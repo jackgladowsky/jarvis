@@ -12,13 +12,13 @@ import {createBackgroundTasks} from '../src/tasks/background.mjs';
 import {withWebOwnerTurn} from '../src/owner-turn.mjs';
 
 const utc=s=>Date.parse(s+'Z'), ny='America/New_York';
-test('one owner-created daytime review; quiet results deliver once, then resume at the next local slot',async t=>{
+test('one owner-created daytime review; quiet results advance silently, then resume at the next local slot',async t=>{
   const now=utc('2027-03-13T23:30'),next=utc('2027-03-14T01:00'); // Saturday 8 PM EST
   const h=openSharedChat(':memory:'),s=h.openTasks();h.append({role:'user',surface:'web',text:'Start reviews',runId:'source'});
   const bg=createBackgroundTasks({owner:1,now:()=>now,record:async()=>{},intervalMs:60000});bg.start(s);t.after(async()=>{await bg.close();h.close();});
   const create=id=>withWebOwnerTurn(1,'source',()=>bg.tools[0].execute(id,{kind:'proactive_review',trigger:'recurring',assignment:'Check in briefly'}));
   const {id,dueAt}=JSON.parse((await create('c')).content[0].text);assert.equal(dueAt,next);await assert.rejects(create('d'),/already exists/);
-  assert.equal(s.claim(next).kind,'proactive_review');s.finish(id,'done','Nothing pressing in this pass.');assert.equal(s.get(id).digestCursor,null);s.publish(next);assert.equal(s.get(id).digestCursor,next);assert.match(s.lastReceipt(id),/Nothing pressing/);assert.equal(s.publish(next),undefined);
+  assert.equal(s.claim(next).kind,'proactive_review');assert.equal(s.get(id).digestCursor,null);assert.ok(s.finishQuietReview(id,next));assert.equal(s.get(id).digestCursor,next);assert.equal(s.lastReceipt(id),undefined);assert.equal(s.hasPending(),false);assert.equal(h.recent().length,1);assert.equal(s.publish(next),undefined);
   const morning=utc('2027-03-14T12:00');assert.equal(s.get(id).dueAt,morning);assert.equal(dailySlot(morning,ny,reviewHours),morning+7200000);
   assert.equal(dailySlot(utc('2027-11-07T00:00'),ny,reviewHours),utc('2027-11-07T13:00'));
   s.wake(morning+5*3600000-1000);assert.equal(s.get(id).dueAt,morning+4*3600000);assert.ok(s.cancel(id));assert.equal(s.claim(morning+5*3600000),undefined);
@@ -40,10 +40,15 @@ test('server probes are fixed and report partial coverage without exposing host 
   const queried=[]; const snapshot=await serverHealth(new AbortController().signal,{stats:async()=>{throw Error('private diagnostic');},state:async unit=>{queried.push(unit);if(unit==='jarvis.service')return 'active';throw Error('private diagnostic');}});
   assert.deepEqual(queried,['jarvis.service','jarvis-domain-gateway.service']);assert.deepEqual(snapshot,{resources:null,units:[{unit:queried[0],state:'active'},{unit:queried[1],state:'unavailable'}]});
 });
-test('model writes a quiet receipt, not a runtime template; a provider blocker does not claim an empty inbox',async t=>{
-  for(const [receipt,fail] of [['No loose ends from this pass.',false],['Google needs consent; inbox checks are paused.',true]]) {
-    const f=await fixture(t,{receipt,fail});assert.deepEqual(f.result,{state:fail?'blocked':'done',text:receipt});assert.equal(f.reads,1);assert.equal(f.prompts.length,1);assert.equal(f.notes,'- Old preference\n- Keep this\n');
+test('model can decline to interrupt;  a provider blocker does not claim an empty inbox',async t=>{
+  for(const [receipt,fail] of [['QUIET',false],['Google needs consent; inbox checks are paused.',true]]) {
+    const f=await fixture(t,{receipt,fail});assert.deepEqual(f.result,fail?{state:'blocked',text:receipt}:{state:'quiet'});assert.equal(f.reads,1);assert.equal(f.prompts.length,1);assert.equal(f.notes,'- Old preference\n- Keep this\n');
   }
+});
+test('a project goal can inform a useful alert even when no memory update is eligible',async t=>{
+  const f=await fixture(t,{text:'Trying to finish the demo this week.',mailText:'The demo assets are ready for pickup.',receipt:'The assets for your demo are ready; you can finish the preview now.'});
+  assert.equal(f.prompts.length,1);assert.match(f.prompts[0],/Trying to finish the demo/);assert.match(f.prompts[0],/assets are ready/);assert.equal(f.result.state,'done');
+  const b=await fixture(t,{receipt:'QUIET',fail:true});assert.equal(b.result.state,'blocked');assert.match(b.result.text,/consent/);
 });
 test('only an exact owner forget request removes a note; quoted or temporary preferences are not promoted',async t=>{
   const removed=await fixture(t,{text:'Forget the note: Old preference',decision:{id:1,before:'- Old preference'},receipt:'Removed the old preference.'});assert.equal(removed.notes,'- Keep this\n');
