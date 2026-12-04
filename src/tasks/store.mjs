@@ -84,6 +84,12 @@ export function taskStore(db, append) {
         db.exec('COMMIT');return ok;
       } catch(e){db.exec('ROLLBACK');throw e;}
     },
+    retryFailedReview(id) {
+      const t=get(id);
+      if(t?.kind!=='proactive_review' || t.state!=='failed' || !t.delivered || !room()) return;
+      // Keep the failed occurrence and the last successful cursor. Normal completion re-arms the schedule.
+      return q(`UPDATE background_tasks SET state='queued',result='',delivered=0 WHERE id=? AND state='failed' AND delivered=1 RETURNING ${summary}`).get(id);
+    },
     resumeDaily(id,now) {
       const t=get(id);
       if (!t?.dailyTime || !['paused','blocked','failed'].includes(t.state) || (t.state==='failed' && !room())) return;

@@ -84,14 +84,15 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
       if (a.trigger === 'once' && ['task','research','reminder'].includes(kind)) return receipt(store.enqueue(t.runId,id,a.assignment.trim(),{...oneShot(a.at,a.timeZone,now()),kind}));
       if (a.trigger !== 'now' || !['task','research','preview'].includes(kind) || a.at !== undefined || a.timeZone !== undefined) throw Error('Expected an immediate task or a valid schedule');
       return store.enqueue(t.runId,id,a.assignment.trim(),{kind});
-    }),tool('manage_tasks','Get the current clock, list or inspect tasks, pause, cancel, reschedule a one-shot task, or resume an interrupted subagent. Rescheduling requires a future time and zone.',
-    schema({action:choices('clock','list','inspect','pause','cancel','resume','reschedule'), id:{type:'integer', minimum:1}, assignment:text(2400),...timing},['action']), a => {
+    }),tool('manage_tasks','Get the current clock, list or inspect tasks, pause, cancel, reschedule a one-shot task, or resume an interrupted subagent. Use retry_failed_review only when the owner requests rerunning a failed proactive review now; resume schedules the next slot instead. Rescheduling requires a future time and zone.',
+    schema({action:choices('clock','list','inspect','pause','cancel','resume','reschedule','retry_failed_review'), id:{type:'integer', minimum:1}, assignment:text(2400),...timing},['action']), a => {
       if (a.action !== 'reschedule' && (a.at !== undefined || a.timeZone !== undefined)) throw Error('Use reschedule to change timing');
       if (a.action !== 'resume' && a.assignment !== undefined) throw Error('Unexpected revised assignment');
       if (a.action === 'clock') return {nowUtc:new Date(now()).toISOString()};
       if (a.action === 'list') return store.list().map(receipt);
       if (!Number.isSafeInteger(a.id) || a.id<1 || !store.get(a.id)) throw Error('Unknown task');
       if (a.action === 'inspect') { const {id,state,assignment,checkpoint,result,kind,dueAt,timeZone,dailyTime,delivered} = store.get(a.id); return receipt({id,state,assignment,checkpoint,result:kind==='gmail_digest' && state==='done' ? 'Digest awaiting private Chat delivery.' : result,kind,dueAt,timeZone,dailyTime,postedToChat:!!delivered}); }
+      if (a.action === 'retry_failed_review' && !active.has(a.id)) { const row=store.retryFailedReview(a.id); if(row) return receipt(row); }
       if (a.action === 'reschedule' && !active.has(a.id)) {
         const first=oneShot(a.at,a.timeZone,now()); if (store.get(a.id).dailyTime && first.dueAt%60000) throw Error('Use minute precision for daily tasks');
         const row = store.reschedule(a.id,first,a.at.slice(11,16)); if (row) return receipt(row);

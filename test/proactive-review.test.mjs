@@ -24,6 +24,16 @@ test('one owner-created daytime review; quiet results advance silently, then res
   s.wake(morning+5*3600000-1000);assert.equal(s.get(id).dueAt,morning+4*3600000);assert.ok(s.cancel(id));assert.equal(s.claim(morning+5*3600000),undefined);
 });
 
+test('retry a delivered failed review once, for its original slot, without creating another schedule',()=>{
+  const h=openSharedChat(':memory:');try {
+    const s=h.openTasks(),dueAt=utc('2027-03-14T14:00');h.append({role:'user',surface:'web',text:'Start review',runId:'source'});
+    const {id}=s.enqueue('source','call','Review',{kind:'proactive_review',dueAt,timeZone:ny,dailyTime:reviewHours});
+    s.claim(dueAt);s.finish(id,'failed','Failed');assert.equal(s.retryFailedReview(id),undefined);s.publish(dueAt);
+    assert.equal(s.retryFailedReview(id).state,'queued');assert.equal(s.retryFailedReview(id),undefined);assert.equal(s.claim(dueAt+3600001).dueAt,dueAt);
+    s.finish(id,'done','Useful finding');s.publish(dueAt+3600001);assert.equal(s.get(id).digestCursor,dueAt);assert.equal(s.get(id).dueAt,dueAt+7200000);assert.equal(s.list().length,1);
+  } finally {h.close();}
+});
+
 async function fixture(t,{text,mailText='No matching threads.',viewUrl,fail=false,failAt=1,decision=null,receipt}) {
   const dir=await mkdtemp(join(tmpdir(),'review-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   const h=openSharedChat(':memory:');t.after(()=>h.close());const dueAt=utc('2027-03-14T14:00'),signal=new AbortController().signal;
