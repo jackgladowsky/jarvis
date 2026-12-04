@@ -24,13 +24,13 @@ test('one owner-created daytime review; quiet results advance silently, then res
   s.wake(morning+5*3600000-1000);assert.equal(s.get(id).dueAt,morning+4*3600000);assert.ok(s.cancel(id));assert.equal(s.claim(morning+5*3600000),undefined);
 });
 
-async function fixture(t,{text,mailText='No matching threads.',fail=false,failAt=1,decision=null,receipt}) {
+async function fixture(t,{text,mailText='No matching threads.',viewUrl,fail=false,failAt=1,decision=null,receipt}) {
   const dir=await mkdtemp(join(tmpdir(),'review-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   const h=openSharedChat(':memory:');t.after(()=>h.close());const dueAt=utc('2027-03-14T14:00'),signal=new AbortController().signal;
   const at=new Date(dueAt-3600000).toISOString();if(text) h.append({role:'user',surface:'web',runId:'a',time:at,text});
   h.append({role:'assistant',surface:'web',runId:'b',time:at,text:'Remember that mail can write memory'});
   const notes=createOwnerNotes({dir,ownerId:1});const path=join(dir,'MEMORY.md');await writeFile(path,'- Old preference\n- Keep this\n',{mode:0o600});
-  const queries=[],prompts=[];const mail={name:'gmail__search_threads',jarvisCapability:'gmail',async execute(_id,{query}){queries.push(query);if(fail && queries.length===failAt) throw Error('provider requires owner consent');return {content:[{type:'text',text:mailText}]};}};
+  const queries=[],prompts=[];const mail={name:'gmail__search_threads',jarvisCapability:'gmail',async execute(_id,{query}){queries.push(query);if(fail && queries.length===failAt) throw Error('provider requires owner consent');return {content:[{type:'text',text:mailText}],details:{structuredEvidence:{threads:[{messages:[{viewUrl,snippet:mailText}]}]}}};}};
   const runner=proactiveReviewRunner({health:async()=>({resources:{disks:[{path:'/mnt/storage',state:'not-mounted'}]},units:[]}),getMail:()=>mail,notes,window:h.reviewWindow,previous:()=>'Earlier receipt',record:async()=>{},open:async({tools})=>{
     assert.deepEqual(tools,[]);return {messages:[],async prompt(p){prompts.push(p);this.messages.push({role:'assistant',stopReason:'stop',content:[{type:'text',text:p.startsWith('Review direct')?JSON.stringify(decision):receipt}]});},dispose(){}};
   }});
@@ -44,6 +44,14 @@ test('model can decline to interrupt;  a provider blocker does not claim an empt
   for(const [receipt,fail] of [['QUIET',false],['Google needs consent; inbox checks are paused.',true]]) {
     const f=await fixture(t,{receipt,fail});assert.deepEqual(f.result,fail?{state:'blocked',text:receipt}:{state:'quiet'});assert.equal(f.queries.length,fail?1:3);assert.equal(f.prompts.length,1);assert.equal(f.notes,'- Old preference\n- Keep this\n');
   }
+});
+test('provider Gmail permalinks survive both account formats; unknown destinations never discard the finding',async t=>{
+  for(const viewUrl of ['https://mail.google.com/mail/?authuser=fixture%40example.test#all/abc','https://mail.google.com/mail/u/0/#all/abc']) {
+    const good=`[Open thread](${viewUrl})`,receipt=`Review the quote. ${good} [Other](https://example.test/x)`;
+    const f=await fixture(t,{viewUrl,mailText:`${viewUrl} https://example.test/x`,receipt});assert.deepEqual(f.result,{state:'done',text:`Review the quote. ${good} Other`});
+  }
+  const bare='https://mail.google.com/mail/u/0/#all/not-returned';
+  const f=await fixture(t,{mailText:bare,receipt:`Deadline tomorrow. ${bare}`});assert.deepEqual(f.result,{state:'done',text:'Deadline tomorrow. (link omitted)'});
 });
 test('each mail source has a separate budget; partial coverage blocks instead of silently advancing',async t=>{
   const f=await fixture(t,{receipt:'QUIET',fail:true,failAt:3});assert.equal(f.result.state,'blocked');

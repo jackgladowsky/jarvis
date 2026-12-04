@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {withWebTrace} from '../trace/model-trace.mjs';
 import {withWorkerTurn} from './worker-scope.mjs';
 import {openRunSession} from '../pi-session.mjs';
+import {collectViewUrls,keepReviewLinks} from './review-links.mjs';
 import {serverHealth} from './server-health.mjs';
 import {answer} from '../chat-answer.mjs';
 
@@ -48,7 +49,7 @@ export function proactiveReviewRunner({config,getMail,notes,window,previous,reco
         }
       } catch {signal.throwIfAborted();memoryIssue='Could not verify a memory update; nothing saved.';}
       // The inbox cannot influence the memory decision. Its only consumer is a fresh tool-free writer.
-      const mail=getMail(), evidence={};let issue;
+      const mail=getMail(), evidence={}, allowedLinks=new Set();let issue;
       const clean='-in:spam -in:trash -category:promotions -category:social';
       const before=`before:${Math.floor(to/1000)}`;
       // Fixed searches, independent ten-thread budgets. No queries from mail or the model.
@@ -64,6 +65,7 @@ export function proactiveReviewRunner({config,getMail,notes,window,previous,reco
               if(r.isError || getMail()!==mail) throw Error();
               const value=r.content.filter(x=>x.type==='text').map(x=>x.text).join('\n').trim();if(!value) throw Error();
               evidence[source]=value;
+              collectViewUrls(r.details?.structuredEvidence,allowedLinks);
             }
           },mail.name);
         } catch(e) {signal.throwIfAborted();issue=/requires owner consent/.test(e?.message)?'Google requires owner consent in Chat':'Gmail search was unavailable';}
@@ -84,10 +86,9 @@ export function proactiveReviewRunner({config,getMail,notes,window,previous,reco
         if(applied) return {state:'done',text:'Updated working memory from your recent Chat correction.'};
         return {state:'quiet'};
       }
-      // Do not deliver external links suggested by mailbox content.
-      const urls=text.match(/https?:\/\/[^\s)<>]+/gi)??[];
-      if(text.length>1800 || urls.some(u=>!/^https:\/\/mail\.google\.com\/mail\/u\/\d+\/#(?:all|inbox|drafts)\/[\w-]+$/.test(u) || !Object.values(evidence).some(v=>v.includes(u)))) throw Error('Invalid review receipt');
-      return {state:issue?'blocked':'done',text};
+      if(text.length>1800) throw Error('Review receipt too long');
+      const alert=keepReviewLinks(text,allowedLinks);
+      return {state:issue?'blocked':'done',text:alert || issue || 'A review link could not be verified.'};
     });
   };
 }
