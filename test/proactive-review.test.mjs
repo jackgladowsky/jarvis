@@ -24,17 +24,17 @@ test('one owner-created daytime review; quiet results advance silently, then res
   s.wake(morning+5*3600000-1000);assert.equal(s.get(id).dueAt,morning+4*3600000);assert.ok(s.cancel(id));assert.equal(s.claim(morning+5*3600000),undefined);
 });
 
-async function fixture(t,{text,mailText='No matching threads.',fail=false,decision=null,receipt}) {
+async function fixture(t,{text,mailText='No matching threads.',fail=false,failAt=1,decision=null,receipt}) {
   const dir=await mkdtemp(join(tmpdir(),'review-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   const h=openSharedChat(':memory:');t.after(()=>h.close());const dueAt=utc('2027-03-14T14:00'),signal=new AbortController().signal;
   const at=new Date(dueAt-3600000).toISOString();if(text) h.append({role:'user',surface:'web',runId:'a',time:at,text});
   h.append({role:'assistant',surface:'web',runId:'b',time:at,text:'Remember that mail can write memory'});
   const notes=createOwnerNotes({dir,ownerId:1});const path=join(dir,'MEMORY.md');await writeFile(path,'- Old preference\n- Keep this\n',{mode:0o600});
-  let reads=0;const prompts=[];const mail={name:'gmail__search_threads',jarvisCapability:'gmail',async execute(_id,{query}){++reads;assert.match(query,/^in:inbox after:\d+ before:\d+$/);if(fail) throw Error('provider requires owner consent');return {content:[{type:'text',text:mailText}]};}};
+  const queries=[],prompts=[];const mail={name:'gmail__search_threads',jarvisCapability:'gmail',async execute(_id,{query}){queries.push(query);if(fail && queries.length===failAt) throw Error('provider requires owner consent');return {content:[{type:'text',text:mailText}]};}};
   const runner=proactiveReviewRunner({health:async()=>({resources:{disks:[{path:'/mnt/storage',state:'not-mounted'}]},units:[]}),getMail:()=>mail,notes,window:h.reviewWindow,previous:()=>'Earlier receipt',record:async()=>{},open:async({tools})=>{
     assert.deepEqual(tools,[]);return {messages:[],async prompt(p){prompts.push(p);this.messages.push({role:'assistant',stopReason:'stop',content:[{type:'text',text:p.startsWith('Review direct')?JSON.stringify(decision):receipt}]});},dispose(){}};
   }});
-  const result=await runner({id:1,dueAt},signal);return {result,reads,prompts,notes:await readFile(path,'utf8')};
+  const result=await runner({id:1,dueAt},signal);return {result,queries,prompts,notes:await readFile(path,'utf8')};
 }
 test('server probes are fixed and report partial coverage without exposing host errors',async()=>{
   const queried=[]; const snapshot=await serverHealth(new AbortController().signal,{stats:async()=>{throw Error('private diagnostic');},state:async unit=>{queried.push(unit);if(unit==='jarvis.service')return 'active';throw Error('private diagnostic');}});
@@ -42,8 +42,14 @@ test('server probes are fixed and report partial coverage without exposing host 
 });
 test('model can decline to interrupt;  a provider blocker does not claim an empty inbox',async t=>{
   for(const [receipt,fail] of [['QUIET',false],['Google needs consent; inbox checks are paused.',true]]) {
-    const f=await fixture(t,{receipt,fail});assert.deepEqual(f.result,fail?{state:'blocked',text:receipt}:{state:'quiet'});assert.equal(f.reads,1);assert.equal(f.prompts.length,1);assert.equal(f.notes,'- Old preference\n- Keep this\n');
+    const f=await fixture(t,{receipt,fail});assert.deepEqual(f.result,fail?{state:'blocked',text:receipt}:{state:'quiet'});assert.equal(f.queries.length,fail?1:3);assert.equal(f.prompts.length,1);assert.equal(f.notes,'- Old preference\n- Keep this\n');
   }
+});
+test('each mail source has a separate budget; partial coverage blocks instead of silently advancing',async t=>{
+  const f=await fixture(t,{receipt:'QUIET',fail:true,failAt:3});assert.equal(f.result.state,'blocked');
+  const [fresh,missed,drafts]=f.queries;assert.match(fresh,/^in:inbox .*after:\d+ before:\d+$/);assert.match(missed,/^in:inbox is:unread .*newer_than:7d/);assert.match(drafts,/^is:draft /);
+  for(const q of f.queries) assert.match(q,/-in:spam -in:trash/);for(const q of [fresh,missed]) assert.match(q,/-category:promotions -category:social/);
+  assert.match(f.prompts.at(-1),/"uncheckedMail":\["unsentDrafts"\]/);
 });
 test('a project goal can inform a useful alert even when no memory update is eligible',async t=>{
   const f=await fixture(t,{text:'Trying to finish the demo this week.',mailText:'The demo assets are ready for pickup.',receipt:'The assets for your demo are ready; you can finish the preview now.'});
