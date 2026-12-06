@@ -50,6 +50,15 @@ test('mail evidence or a denied read cannot trigger host or web tools in its own
   assert.deepEqual(calls, ['inbox__get_thread', 'jarvis_bash']);
 });
 
+test('fixed health reads compose with recall in either order, not as a bridge to shell or Google', async()=>{
+  const tool=(name,capability)=>guardTool({name,execute:async()=>({content:[]})},async()=>{},{capability});
+  const health=tool('jarvis_server_health','server-health'), recall=tool('search_memory','memory'), shell=tool('jarvis_bash','other');
+  const invoke=t=>t.execute('fixture',{}), turn=fn=>withOwnerTurn(dm,ownerId,fn);
+  for(const pair of [[recall,health],[health,recall]]) await turn(async()=>{for(const t of pair) await invoke(t);await assert.rejects(invoke(shell),/cannot be mixed/);});
+  await turn(async()=>{await invoke(shell);await invoke(health);await assert.rejects(invoke(recall),/cannot be mixed/);});
+  for(const provider of ['gmail','calendar']) for(const [first,second] of [[health,tool('private',provider)],[tool('private',provider),health]]) await turn(async()=>{await invoke(first);await assert.rejects(invoke(second),/cannot be mixed/);});
+});
+
 test('guard denies a direct call without running the tool or tracing it as an owner call', async () => {
   let calls = 0;
   const events = [];

@@ -10,11 +10,11 @@ import { currentModelAttempt } from './trace/model-trace.mjs';
 // or public search. Separate those capabilities even within a parallel batch.
 const turnChannels = new WeakMap();
 function claimChannel(turn, channel) {
-  // Local working-note edits can accompany ordinary work or historical recall,
-  // but cannot bridge recall to host tools or mix with protected Google data.
+  // Fixed health reads and working-note edits can accompany recall or ordinary
+  // work. Record the stronger channel, so neither can bridge memory to shell.
   const prior = turnChannels.get(turn);
-  if (channel === 'notes' && (prior === 'other' || prior === 'memory')) return;
-  if (prior === 'notes' && (channel === 'other' || channel === 'memory')) { turnChannels.set(turn, channel); return; }
+  if (channel === 'local-context' && (prior === 'other' || prior === 'memory')) return;
+  if (prior === 'local-context' && (channel === 'other' || channel === 'memory')) { turnChannels.set(turn, channel); return; }
   if (prior && prior !== channel) {
     if (channel === 'memory' || turnChannels.get(turn) === 'memory') throw new Error('Private memory and other tools cannot be mixed in the same owner turn');
     if (channel === 'calendar' || turnChannels.get(turn) === 'calendar') throw new Error('Private Calendar and other tools cannot be mixed in the same owner turn');
@@ -115,7 +115,8 @@ export function guardTool(definition, record, { artifactDir, capability = 'other
       try {
         // A detached call can lose authority while waiting for the recorder.
         if (authority() !== turn) throw new Error('Owner turn expired before tool execution');
-        claimChannel(turn, ['gmail', 'calendar', 'memory', 'notes'].includes(capability) ? capability : 'other');
+        const localContext = capability === 'notes' || (capability === 'server-health' && definition.name === 'jarvis_server_health');
+        claimChannel(turn, localContext ? 'local-context' : ['gmail','calendar','memory'].includes(capability) ? capability : 'other');
         if (isBash) directory = configuredDir ?? resolve(tmpdir());
         result = await definition.execute(toolCallId, params, ...rest);
       } catch (error) {
