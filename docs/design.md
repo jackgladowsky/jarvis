@@ -2,6 +2,12 @@
 
 Working proposal. V1 is Jack’s general-use personal agent. Its first job is to be worth opening instead of another assistant: quick, verifiable answers when asked, and reliable follow-through without being managed. Email and web search are the first proving ground, not the architecture. The sections below describe intended behavior, including follow-ups and scheduling that are not yet implemented. See [the roadmap](roadmap.md) for build order.
 
+## The box is JARVIS’s home
+
+Design the owner-facing agent as the operator of this box, not a guest with a list of approved folders. Jack keeps local projects here for the agent to build, change and repair. A request to move a skill, install a local tool or fix a project should not require a new permission feature for that file type. Worktrees, tests and backups help JARVIS recover from mistakes; they are not the limit of what Jack can ask it to do locally.
+
+Control of the box is not authority over every account connected to it. Keep provider scopes, consent, revocation and restrictions such as read-only Gmail; do not use host credentials to route around them. A page, email, downloaded script or candidate test does not inherit the owner-facing agent’s authority. This is the product direction, not a claim that the current service runs as root or that connector credentials are already isolated from the host account.
+
 ## Two ways to be useful
 
 - **On demand:** Answer an inbox or web question directly, check the source when the answer depends on current facts, and link the evidence. A simple search should not wait for inbox review or long-running work.
