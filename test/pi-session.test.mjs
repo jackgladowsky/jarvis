@@ -81,6 +81,7 @@ test('Pi skill inventory guidance follows the host tool, not the JARVIS registry
     const session = await openRunSession({ ...config, tools });
     try {
       assert.equal(session.systemPrompt.includes('<pi_skill_inventory>'), tools.some(t => t.name === 'jarvis_bash'));
+      assert.equal(session.systemPrompt.includes('move an existing Pi skill directory'),tools.some(t => t.name === 'jarvis_bash'));
       if (tools.includes(lookup)) assert.match(session.systemPrompt, /JARVIS’s own registry/);
       if (host.length && tools.includes(host[0])) assert.match(session.systemPrompt, /inspect the host read-only with jarvis_bash[\s\S]*~\/.agents\/skills[\s\S]*what a particular Pi session actually loaded/);
     } finally { session.dispose(); }
