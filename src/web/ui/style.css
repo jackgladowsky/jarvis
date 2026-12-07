@@ -43,11 +43,21 @@ a { color: var(--copper); text-underline-offset: .22em; }
 .workspace-nav { display: flex; align-items: stretch; gap: 12px; min-height: 44px; padding-inline: 12px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--corner); font: 14px var(--mono); }
 .workspace-brand { display: inline-flex; align-items: center; gap: 8px; padding-right: 12px; border-right: 1px solid var(--hairline); font: 13px var(--mono); letter-spacing: .06em; }
 .workspace-nav a { display: flex; align-items: center; padding: 2px 2px 0; border-bottom: 2px solid transparent; text-decoration: none; color: var(--muted); }
-.tasks-toggle { margin-left: auto; padding: 0 4px; color: var(--muted); font: inherit; }
-.tasks-toggle:hover, .tasks-toggle[aria-expanded=true] { color: var(--text); }
-.task-drawer { position: fixed; z-index: 5; right: var(--pad); top: max(62px, calc(env(safe-area-inset-top) + 54px)); width: min(23rem, calc(100vw - 2 * var(--pad))); max-height: calc(100dvh - 88px); overflow: auto; overscroll-behavior: contain; background: var(--surface); border: 1px solid var(--line); border-radius: var(--corner); box-shadow: 0 8px 28px #0004; padding: 16px; color: var(--text); font: 14px/1.5 var(--prose); overflow-wrap: anywhere; }
+.task-edge { position: fixed; z-index: 5; right: env(safe-area-inset-right, 0px); top: 45dvh; transform: translateY(-50%); }
+.tasks-toggle { width: 32px; height: 56px; display: grid; align-items: center; justify-items: end; padding: 0; color: var(--secondary); }
+.tasks-toggle span { display: grid; place-items: center; width: 13px; height: 42px; background: var(--surface); border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; }
+.tasks-toggle span::before { content: ''; width: 3px; height: 16px; border-radius: 3px; background: currentColor; }
+.tasks-toggle[data-signal=working] { color: var(--positive); }.tasks-toggle[data-signal=attention] { color: var(--copper); }
+.tasks-toggle:is(:hover,:focus-visible,[aria-expanded=true]) span { width: 19px; background: var(--raised); }
+.tasks-toggle:focus-visible { outline-offset: -3px; }
+.task-drawer { position: absolute; right: 100%; top: 50%; transform: translateY(-45%); width: min(23rem, calc(100vw - 58px - env(safe-area-inset-right, 0px))); max-height: min(74dvh, 42rem); overflow: auto; overscroll-behavior: contain; background: var(--surface); border: 1px solid var(--line); border-radius: var(--corner); box-shadow: 0 8px 28px #0004; padding: 16px; color: var(--text); font: 14px/1.5 var(--prose); overflow-wrap: anywhere; }
 .task-drawer header { display: flex; justify-content: space-between; align-items: center; }.task-drawer header button { padding: 6px; }.task-drawer h2 { font-size: 17px; }.task-drawer :is(h3,summary) { margin: 14px 0 4px; font-weight: 600; font-size: 14px; }.task-drawer p { margin: 4px 0; }.task-drawer small { color: var(--secondary); }.task-drawer ul { list-style: none; margin: 0; padding: 0; }.task-drawer li { padding: 8px 0; border-bottom: 1px solid var(--hairline); }.task-drawer strong { display: block; }
-@media (max-width: 480px) { .tasks-wide { display: none; } .workspace-nav:has(.tasks-toggle) .workspace-brand span { display: none; } }
+@media (pointer: coarse) { .tasks-toggle { width: 44px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .tasks-toggle span { transition: width .15s ease; }
+  .task-drawer { animation: activity-peek .16s ease-out; }
+  @keyframes activity-peek { from { opacity: 0; transform: translate(8px,-45%); } }
+}
 .workspace-nav a:hover { color: var(--text); }
 .workspace-nav a[aria-current=page] { color: var(--text); border-color: var(--copper); }
 /* Keep the frame's inset without painting a panel around the conversation. */

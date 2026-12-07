@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TaskDrawer, type TaskRow } from './task-drawer';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Entries, FindMessage, Fold, Icon, RichText } from './conversation';
 import type { Message } from './conversation';
@@ -32,12 +32,11 @@ function displayMessage(message: Message & { runId?: string }): Message {
   return message.text.startsWith(heading) ? { ...message, text: message.text.slice(heading.length) } : message;
 }
 
-function WorkspaceHeader({ page, children }: { page: Page; children?: ReactNode }) {
+function WorkspaceHeader({ page }: { page: Page }) {
   return <header className="workspace-mast"><nav className="workspace-nav" aria-label="Workspace">
     <span className="workspace-brand"><img src={mark} alt="" width="22" height="22" /><span>JARVIS</span></span>
     <PageLink to="dashboard" aria-current={page === 'dashboard' ? 'page' : undefined}>Dashboard</PageLink>
     <PageLink to="chat" aria-current={page === 'chat' ? 'page' : undefined}>Chat</PageLink>
-    {children}
   </nav></header>;
 }
 
@@ -212,7 +211,8 @@ function App() {
   }
   const composerProps = { draft, busy, onChange: setDraft, onSubmit: send };
   return <div className="workspace">
-    <WorkspaceHeader page={page}>{view === 'chat' && page === 'chat' && tasks && <TaskDrawer rows={tasks} stale={tasksStale} />}</WorkspaceHeader>
+    <WorkspaceHeader page={page} />
+    {view === 'chat' && page === 'chat' && tasks && <TaskDrawer rows={tasks} stale={tasksStale} />}
     {view !== 'chat' ? <main className="gate"><section className="gate-inner"><Fold />
       {view === 'loading' ? <p role="status">Connecting…</p> : view === 'locked' ? <form onSubmit={login}><h1>Workspace access</h1><label htmlFor="passcode">Passcode</label><input autoFocus id="passcode" type="password" autoComplete="current-password" required value={passcode} onChange={e => setPasscode(e.target.value)} />
         {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={authBusy || !passcode}>{authBusy ? 'Opening…' : 'Open workspace'}</button></form>

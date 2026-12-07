@@ -4,7 +4,7 @@ The private `/jarvis/` URL opens the native Dashboard. Dashboard and Chat (`#cha
 
 ### Chat activity drawer
 
-In primary owner Chat, **Activity** opens a read-only side panel without leaving the conversation. The badge counts running workers, not queued tasks, future schedules or reminders. The drawer groups running/queued tasks, paused/blocked tasks, and the six most recent finishes. Checkpoints are shortened worker reports; current tool labels come from observed calls (not guessed progress). Inbox and proactive reviews show only generic labels, never their evidence or findings. The existing owner event stream sends an initial snapshot and updates; reconnect replaces stale state. No extra model, transcript replay, polling request, or chat message is involved.
+In primary owner Chat, hover the right-edge handle to peek at **Activity** without moving typing focus. Move away to fold it back, or click, tap or use Enter to keep it open. The handle is muted when idle, green while workers run, and sand-colored when a task needs attention. The running count excludes queued tasks, future schedules and reminders. The drawer groups running/queued tasks, paused/blocked tasks, and the six most recent finishes. Checkpoints are shortened worker reports; current tool labels come from observed calls (not guessed progress). Inbox and proactive reviews show only generic labels, never their evidence or findings. The existing owner event stream sends an initial snapshot and updates; reconnect replaces stale state. No extra model, transcript replay, polling request, or chat message is involved.
 
 ### Feeds and System
 
