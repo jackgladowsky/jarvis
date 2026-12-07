@@ -33,6 +33,7 @@ test('workers never occupy the interactive lane; only the owner can spawn and ca
   const bg=createBackgroundTasks({owner:7,record:async()=>{},intervalMs:5,deliver:fn=>lane.run(fn,()=>false),
     run:async (task,signal,checkpoint)=>{checkpoint('Reading sources'); await release.promise; return {state:'done',text:`Found ${task.assignment}`};}});
   bg.start(store); t.after(async()=>{release.resolve(); held.resolve(); await bg.close(); await lane.drain(); h.close();});
+  let activity=[]; const unsubscribe=bg.activity.subscribe(rows=>{activity=rows;}); t.after(unsubscribe);
   const [spawn,manage]=bg.tools, params={assignment:'A',trigger:'now'};
   await assert.rejects(spawn.execute('1',params),/owner turn/);
   await assert.rejects(withWebOwnerTurn(8,'request',()=>spawn.execute('1',params)),/primary owner/);
@@ -40,6 +41,8 @@ test('workers never occupy the interactive lane; only the owner can spawn and ca
   await owner(async()=>{await assert.rejects(spawn.execute('1',{...params,trigger:'recurring'}),/timestamp/);
     for(let i=1;i<=4;i++) await spawn.execute(String(i),params);});
   await until(()=>store.list().filter(t=>t.checkpoint).length===3); assert.equal(store.get(4).state,'queued'); assert.equal(store.get(4).kind,'task');
+  assert.equal(activity.filter(t=>t.state==='running' && t.note==='Reading sources').length,3);
+  assert.equal(activity.filter(t=>t.state==='queued').length,1);
   assert.equal(await lane.run(()=> 'chat still works',()=>false),'chat still works');
   await owner(()=>manage.execute('cancel',{action:'cancel',id:1}));
   const busy=lane.run(()=>held.promise,()=>false); release.resolve(); await until(()=>store.get(4).state==='done');

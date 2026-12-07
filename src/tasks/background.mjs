@@ -6,6 +6,7 @@ import { openRunSession } from '../pi-session.mjs';
 import { answer } from '../chat-answer.mjs';
 import { dailySlot, reviewHours } from './daily.mjs';
 import { oneShot } from './one-shot.mjs';
+import { taskActivity } from './activity.mjs';
 import { previewProject } from './preview.mjs';
 import { withWorkerTurn } from './worker-scope.mjs';
 
@@ -59,12 +60,15 @@ export function subagentRunner({ config, getSearch, record, projectRoot, preview
 export function createBackgroundTasks({owner, record, run, deliver, intervalMs=500, now=Date.now}) {
   let store, timer, closing=false, flushing=false;
   const active = new Map();
+  const activity = taskActivity(() => store?.activityRows() ?? [], now);
   const tool = (name, description, parameters, perform) => guardTool({name,label:name,description,parameters,
     async execute(id, args, signal) {
       signal?.throwIfAborted(); const turn = currentOwnerTurn();
       if (closing || !store || currentOwnerId() !== owner || turn?.surface !== 'web') throw Error('Requires primary owner Chat');
       if (!args || Object.keys(args).some(k => !Object.hasOwn(parameters.properties,k))) throw Error('Invalid task arguments');
-      return result(perform(args,turn,id));
+      const value = perform(args,turn,id);
+      if (!['clock','list','inspect'].includes(args.action)) activity.changed();
+      return result(value);
     }},record,{capability:'tasks'});
   const timing = {at:{...text(32),description:'Local ISO date and time including UTC offset, e.g. 2027-03-01T19:00:00-05:00'}, timeZone:{...text(80),description:'Matching IANA zone, e.g. America/New_York or UTC'}};
   const receipt = row => ({...row, ...(row.dueAt != null && {dueUtc:new Date(row.dueAt).toISOString()})});
@@ -106,18 +110,19 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
   function tick() {
     if (closing) return;
     try {
-      const at = now(); store.wake(at);
+      const at = now(); if (store.wake(at)) activity.changed();
       // Publication briefly takes the chat lane; inference never does.
       if (!flushing && store.hasPending()) {
-        flushing=true; void Promise.resolve().then(()=>deliver(()=>store.publish(now()))).catch(()=>console.error('Task publication deferred.')).finally(()=>{flushing=false;});
+        flushing=true; void Promise.resolve().then(()=>deliver(()=>{ const row=store.publish(now()); if (row) activity.changed(); return row; })).catch(()=>console.error('Task publication deferred.')).finally(()=>{flushing=false;});
       }
       while (active.size < 3) {
         const task = store.claim(at); if (!task) break;
+        activity.started(task.id);
         const controller = new AbortController(); const timeout=AbortSignal.timeout(300_000);
         const signal = AbortSignal.any([controller.signal,timeout]);
         const job = Promise.resolve().then(async () => {
           try {
-            const r = await run(task,signal, note=>{signal.throwIfAborted();store.checkpoint(task.id,note.slice(0,4000));});
+            const r = await run(task,signal, note=>{signal.throwIfAborted();if (store.checkpoint(task.id,note.slice(0,4000))) activity.changed();});
             signal.throwIfAborted();
             if(task.kind==='proactive_review' && r.state==='quiet') {store.finishQuietReview(task.id,now());return;}
             if (!['done','blocked'].includes(r.state) || !r.text?.trim()) throw Error('Incomplete result');
@@ -125,12 +130,12 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
           } catch {
             if (!controller.signal.aborted) store.finish(task.id,'failed',timeout.aborted ? 'Task timed out. Resume to continue from its checkpoint.' : 'Task did not complete. Inspect the checkpoint or resume.');
           }
-        }).catch(()=>console.error('Task state update failed.')).finally(()=>active.delete(task.id));
+        }).catch(()=>console.error('Task state update failed.')).finally(()=>{active.delete(task.id);activity.stopped(task.id);});
         active.set(task.id,{controller,job});
       }
     } catch { console.error('Task dispatcher unavailable.'); }
   }
-  return {tools, start(db) {store=db;store.recover();timer=setInterval(tick,intervalMs).unref();},
+  return {tools, activity, start(db) {store=db;store.recover();activity.changed();timer=setInterval(tick,intervalMs).unref();},
     async close() { closing=true; clearInterval(timer); for(const x of active.values()) x.controller.abort();
       await Promise.all([...active.values()].map(x=>x.job)); store?.recover(); },
   };

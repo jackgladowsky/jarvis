@@ -45,7 +45,7 @@ async function json(req) {
   catch { throw new BadRequest('Invalid JSON.'); }
 }
 
-export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, approvals, preview, run, ready = () => true, feeds = createFeeds(), system = systemStats, codexUsage = createCodexUsage(), youtube = createYoutube() }) {
+export async function createWebServer({ origin, passcode, tailscaleLogin, dist, history, subscribe, approvals, preview, taskActivity, run, ready = () => true, feeds = createFeeds(), system = systemStats, codexUsage = createCodexUsage(), youtube = createYoutube() }) {
   if (approvals && !tailscaleLogin) throw new Error('Owner approvals require exact Tailscale authentication');
   const indexPath = join(dist, 'index.html');
   const secret = tailscaleLogin ? undefined : digest(passcode);
@@ -142,8 +142,12 @@ export async function createWebServer({ origin, passcode, tailscaleLogin, dist, 
       const cards = rows => write(`event: approvals\ndata: ${JSON.stringify(rows)}\n\n`);
       const stopCards = approvals?.subscribe(cards);
       if (approvals) cards(approvals.list());
+      const tasks = rows => write(`event: task-activity\ndata: ${JSON.stringify(rows)}\n\n`);
+      const activity = tailscaleLogin && taskActivity;
+      const stopTasks = activity ? activity.subscribe(tasks) : undefined;
+      if (activity) tasks(activity.snapshot());
       const timer = setInterval(() => write(': heartbeat\n\n'), 15_000).unref();
-      res.once('close', () => { off(); stopCards?.(); clearInterval(timer); });
+      res.once('close', () => { off(); stopCards?.(); stopTasks?.(); clearInterval(timer); });
       write(`event: snapshot\ndata: ${JSON.stringify(history())}\n\n`);
       return;
     }

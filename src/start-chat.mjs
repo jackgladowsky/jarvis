@@ -64,10 +64,11 @@ async function main() {
   const sessionId = sessionManager.getSessionId();
   const traceDir = join(dir, 'traces', 'sessions');
   const trace = createSessionTrace({ dir: traceDir, sessionId, chatId: standalone ? `web-${owner}-${historyId}` : owner });
-  let memory;
+  let memory, background;
   const record = async event => {
     try {
       await trace.record(event);
+      background?.activity.observe(event);
       if (standalone && event.type === 'web.reply.stored') memory?.changed();
       if (event.type === 'telegram.delivery.outcome' && event.status === 'delivered' && event.kind === 'answer') memory?.changed();
     }
@@ -117,7 +118,7 @@ async function main() {
   const review=proactiveReviewRunner({config:workerConfig,getMail:()=>mailForDigest,notes:ownerNotes,record,
     window:(from,to)=>web.history.reviewWindow(from,to),previous:id=>taskStore.lastReceipt(id)});
   const publicSearch = connectors => connectors.find(t => t.name === 'exa__web_search_exa' && t.jarvisCapability === 'public-web-search');
-  const background = standalone && process.env.JARVIS_BACKGROUND_TASKS !== 'off' ? createBackgroundTasks({ owner, record,
+  background = standalone && process.env.JARVIS_BACKGROUND_TASKS !== 'off' ? createBackgroundTasks({ owner, record,
     run: (task,...rest) => (task.kind==='gmail_digest' ? digest : task.kind==='proactive_review' ? review : subagent)(task,...rest),
     deliver: publish => lane.run(publish, () => false),
   }) : undefined;
@@ -139,7 +140,7 @@ async function main() {
     const stop = () => { stopping.abort(); stopped.resolve(); };
     try {
       web = await startWebChat({ dir, owner, botId: historyId, traceDir, lane, limit, settings: primarySettings,
-        primary: { preview:id=>taskStore?.preview(id), get session() { return session; }, trace, record, approvals, async reload() {
+        primary: { taskActivity:background?.activity, preview:id=>taskStore?.preview(id), get session() { return session; }, trace, record, approvals, async reload() {
           // Called only from the idle owner lane. Build a replacement against the same
           // authoritative conversation tree; never mutate the working registry in place.
           const library = skills ? await catalog(dir) : { skills: [], skipped: 0 };

@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { TaskDrawer, type TaskRow } from './task-drawer';
+import type { FormEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Entries, FindMessage, Fold, Icon, RichText } from './conversation';
 import type { Message } from './conversation';
@@ -31,11 +32,12 @@ function displayMessage(message: Message & { runId?: string }): Message {
   return message.text.startsWith(heading) ? { ...message, text: message.text.slice(heading.length) } : message;
 }
 
-function WorkspaceHeader({ page }: { page: Page }) {
+function WorkspaceHeader({ page, children }: { page: Page; children?: ReactNode }) {
   return <header className="workspace-mast"><nav className="workspace-nav" aria-label="Workspace">
     <span className="workspace-brand"><img src={mark} alt="" width="22" height="22" /><span>JARVIS</span></span>
     <PageLink to="dashboard" aria-current={page === 'dashboard' ? 'page' : undefined}>Dashboard</PageLink>
     <PageLink to="chat" aria-current={page === 'chat' ? 'page' : undefined}>Chat</PageLink>
+    {children}
   </nav></header>;
 }
 
@@ -49,6 +51,8 @@ function App() {
   }, []);
   useEffect(() => { document.title = `${page === 'chat' ? 'Chat' : 'Dashboard'} · JARVIS`; }, [page]);
   const [view, setView] = useState<'loading' | 'locked' | 'chat' | 'unavailable' | 'denied'>('loading');
+  const [tasks, setTasks] = useState<TaskRow[] | null>(null);
+  const [tasksStale, setTasksStale] = useState(false);
   const [tailnet, setTailnet] = useState(false);
   const [rows, setMessages] = useState<Message[]>([]);
   const messages = useMemo(() => rows.map(displayMessage), [rows]);
@@ -84,10 +88,13 @@ function App() {
   function connect() { void load().catch(() => setView('unavailable')); }
   useEffect(connect, []);
   useEffect(() => {
-    if (view !== 'chat') { setCards([]); setTarget(null); return; }
+    if (view !== 'chat') { setTasks(null); setTasksStale(false); setCards([]); setTarget(null); return; }
     let active = true;
     const events = new EventSource('/jarvis/api/events');
     const lock = () => { if (active) { events.close(); setMessages([]); setView('locked'); } };
+    events.addEventListener('task-activity', e => {
+      if (active) { setTasks(JSON.parse(e.data)); setTasksStale(false); }
+    });
     events.addEventListener('approvals', e => {
       if (active) setCards((JSON.parse(e.data) as Approval[]).filter(c => Number.isFinite(c.expiresAt) && c.expiresAt > Date.now()));
     });
@@ -102,7 +109,7 @@ function App() {
     });
     events.addEventListener('locked', lock);
     events.onerror = () => {
-      setCards([]);
+      setTasksStale(true); setCards([]);
       if (active) void request('history').then(r => { if (!active) return; if (r.status === 401) lock(); else if (r.status === 403) { events.close(); setMessages([]); setView('denied'); } }).catch(() => {});
     };
     return () => { active = false; events.close(); };
@@ -205,7 +212,7 @@ function App() {
   }
   const composerProps = { draft, busy, onChange: setDraft, onSubmit: send };
   return <div className="workspace">
-    <WorkspaceHeader page={page} />
+    <WorkspaceHeader page={page}>{view === 'chat' && page === 'chat' && tasks && <TaskDrawer rows={tasks} stale={tasksStale} />}</WorkspaceHeader>
     {view !== 'chat' ? <main className="gate"><section className="gate-inner"><Fold />
       {view === 'loading' ? <p role="status">Connecting…</p> : view === 'locked' ? <form onSubmit={login}><h1>Workspace access</h1><label htmlFor="passcode">Passcode</label><input autoFocus id="passcode" type="password" autoComplete="current-password" required value={passcode} onChange={e => setPasscode(e.target.value)} />
         {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={authBusy || !passcode}>{authBusy ? 'Opening…' : 'Open workspace'}</button></form>

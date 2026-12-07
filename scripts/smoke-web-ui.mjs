@@ -31,6 +31,7 @@ const app = createServer(async (req, res) => {
   if (req.url === '/jarvis/api/events') {
     streamOpens++;
     res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write(`event: snapshot\ndata: ${JSON.stringify(messages)}\n\n`);
+    res.write('event: task-activity\ndata: []\n\n');
     subscribers.add(res); res.once('close', () => subscribers.delete(res)); return;
   }
   if (req.url === '/jarvis/api/approval') {
@@ -117,7 +118,16 @@ try {
   await size(1920, 1000); assert.equal(await widthOf('.workspace'), 1920); assert.equal(await widthOf('.home'), 1920);
   await screenshot('wide-dashboard'); await size(1280, 800); await screenshot('desktop-dashboard');
   await ev("document.querySelector('.feeds button').click()"); await wait(() => ev(`location.href === '${chatURL}' && document.querySelector('.chat textarea').value.endsWith('https://example.test/story')`));
-  assert.equal(chatPosts, 0); await select('Dashboard');
+  assert.equal(chatPosts, 0);
+  const task = { id:3,state:'running',title:'Compare fixture plans',note:'Found both prices.',tool:'Searching the web',updatedAt:Date.now(),toolSince:Date.now() };
+  const activity = row => { for (const sub of subscribers) sub.write(`event: task-activity\ndata: ${JSON.stringify([row])}\n\n`); };
+  await wait(() => subscribers.size); activity(task);
+  await wait(() => ev(`!!document.querySelector('button[aria-label="Activity · 1 running"]')`));
+  await ev(`document.querySelector('.tasks-toggle').click()`); await shown('Found both prices.'); await shown('Searching the web');
+  activity({...task,state:'blocked',note:'Which price cap?',tool:null}); await shown('Which price cap?');
+  await ev(`document.querySelector('button[aria-label="Close activity"]').click()`);
+  assert.ok(await ev(`!document.querySelector('.task-drawer') && document.querySelector('.chat textarea').value.endsWith('https://example.test/story')`));
+  await select('Dashboard');
   await wait(() => subscribers.size); await ev("document.querySelector('.home .composer textarea').focus()");
   await ev("document.querySelector('.home .composer textarea').select()");
   await cdp('Input.insertText', { text: 'Let it expire' });
@@ -195,7 +205,7 @@ try {
   await size(280, 700, true);
   assert.ok(await replySpansLane());
   assert.equal(await widthOf('.dock'), await ev("document.querySelector('.chat').clientWidth"));
-  assert.equal(await ev("document.querySelector('.workspace-nav a:last-child').getBoundingClientRect().right <= document.querySelector('.workspace-nav').getBoundingClientRect().right"), true);
+  assert.equal(await ev("document.querySelector('.workspace-nav .tasks-toggle').getBoundingClientRect().right <= document.querySelector('.workspace-nav').getBoundingClientRect().right"), true);
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
   await size(390, 844, true); assert.ok(await inlineFooter()); assert.ok(await chatAligned()); assert.ok(await toolsBelowChat()); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await ev("document.querySelector('.find-button').click()"); await shown('Find a message');
