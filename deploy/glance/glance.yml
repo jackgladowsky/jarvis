@@ -1,0 +1,91 @@
+server:
+  host: 127.0.0.1
+  port: 18766
+  assets-path: assets
+
+document:
+  head: |
+    <meta name="jarvis-chat-url" content="${JARVIS_CHAT_URL}#chat">
+    <link rel="stylesheet" href="/assets/workspace-bar.css">
+    <link rel="modulepreload" href="/assets/workspace-bar.js">
+    <script type="module" blocking="render" src="/assets/workspace-nav.js"></script>
+    <script>
+      // Start the same read Glance will make, while its widget scripts load.
+      if (typeof pageData !== 'undefined' && pageData.slug) {
+        const link = document.createElement('link');
+        link.rel = 'preload'; link.as = 'fetch'; link.crossOrigin = 'anonymous';
+        link.href = pageData.baseURL + '/api/pages/' + encodeURIComponent(pageData.slug) + '/content/';
+        document.head.append(link);
+      }
+    </script>
+
+branding:
+  app-name: JARVIS
+  logo-url: /assets/mark.svg
+  favicon-url: /assets/mark.svg
+  custom-footer: |
+    <p>JARVIS · Personal workspace · Powered by <a href="https://github.com/glanceapp/glance">Glance</a></p>
+
+theme:
+  background-color: 240 8 9
+  primary-color: 43 50 70
+  positive-color: 152 27 61
+  negative-color: 0 65 73
+  disable-picker: true
+  custom-css-file: /assets/workspace.css
+
+pages:
+  - name: Dashboard
+    width: slim
+    columns:
+      - size: full
+        widgets:
+          - type: html
+            source: |
+              <div class="jarvis-launch widget-content-frame">
+                <div>
+                  <div class="jarvis-kicker">JARVIS / PERSONAL WORKSPACE</div>
+                  <h2>Ask Jarvis</h2>
+                  <p>Pick up a conversation, look something up, or put Jarvis to work.</p>
+                </div>
+                <a class="jarvis-launch-action" href="${JARVIS_CHAT_URL}#chat">Open chat <span aria-hidden="true">→</span></a>
+              </div>
+          - type: to-do
+            title: Scratchpad
+            id: jarvis-scratchpad
+      - size: small
+        widgets:
+          - type: clock
+            title: Local time
+            hour-format: 12h
+          - type: calendar
+            first-day-of-week: monday
+
+  - name: Planner
+    width: slim
+    columns:
+      - size: full
+        widgets:
+          - type: to-do
+            title: Scratchpad
+            id: jarvis-scratchpad
+      - size: small
+        widgets:
+          - type: calendar
+            first-day-of-week: monday
+
+  - name: Operations
+    width: slim
+    columns:
+      - size: full
+        widgets:
+          - type: server-stats
+            title: Host resources
+            servers:
+              - type: local
+                name: JARVIS host
+                hide-mountpoints-by-default: true
+                mountpoints:
+                  "/":
+                    name: Root disk
+                    hide: false

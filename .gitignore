@@ -8,8 +8,8 @@ coverage/
 *.log
 .DS_Store
 
-# Local env (templates only — runtime secrets live in ~/.jarvis/.env)
+# Local env (runtime credentials live outside the checkout in ~/.jarvis/)
 .env
 
-# Local dev data sandbox (set JARVIS_DATA_DIR=$PWD/.jarvis-dev)
+# Historical local dev data; never commit it.
 .jarvis-dev/

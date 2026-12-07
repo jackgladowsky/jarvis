@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Give the owner Telegram agent local MiniLM recall over confirmed chat exchanges, with a private SQLite index and stable IDs for exact lookup.
+
+- Add an opt-in private web workspace with streaming chat and a shared, restart-safe Telegram and web transcript. Web does not inherit Telegram tool access.
+- Use `~/.jarvis/` for v1 state, including the service environment, workspace, Gmail grant and session traces. Never merge in a v0 state tree.
+
+## 1.0.0-preview.1
+
+- Promote the standalone v1 preview to the repository root and retire the v0 runtime and deployment scripts. Existing preview state stays in `~/.jarvis-v1/`.
+
 ## 0.12.1
 
 - refactor: separate background worker launcher control and project planes

@@ -1,43 +1,12 @@
 # Contributing
 
-JARVIS is a small TypeScript service meant to be self-hosted on a trusted Linux machine. Contributions that keep it understandable, portable, and easy to operate are welcome.
+Use Node 22.19+ and the pnpm version pinned in `package.json`. From the repository root:
 
-## Development setup
-
-```bash
-pnpm install
-pnpm run typecheck
-pnpm run build
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
 pnpm test
 ```
 
-For local runs, keep data out of the checkout:
+The suite runs offline without a Telegram bot or OAuth grant. No compile step is required for the backend. For web UI changes run `pnpm web:build`, then `node scripts/smoke-web-ui.mjs` to exercise the built app at desktop and mobile sizes in an isolated Chrome profile with fixture data. Set `CHROME_BIN` for a different Chromium binary. For a foreground preview with a separate test bot, see the [setup guide](docs/setup.md). Never commit tokens, private traces or host data.
 
-```bash
-JARVIS_DATA_DIR=$PWD/.jarvis-dev scripts/setup-host.sh
-JARVIS_DATA_DIR=$PWD/.jarvis-dev node --env-file=$PWD/.jarvis-dev/.env dist/index.js
-```
-
-Do not commit secrets, host-local `~/.jarvis/` data, session logs, OAuth credentials, or real Telegram IDs.
-
-## Style
-
-- Prefer plain files and simple operational flows over databases/services until clearly needed.
-- Keep repo-tracked docs and templates generic. Put host-specific facts in `~/.jarvis/AGENTS.md`.
-- Keep the tool surface small. New tools need a strong reason.
-- Update docs/templates when behavior or config changes.
-
-## Pull requests
-
-Include:
-
-- What changed and why.
-- Any setup or migration notes.
-- A valid SemVer `package.json` version strictly greater than the PR base version when targeting `main`, plus its changelog entry.
-- Exact checks run and their results.
-
-`main` is PR-only. Main JARVIS may push a reviewed branch, open/watch its PR, fix the version gate, and enable auto-merge only after required checks pass; deploy happens only after the merged local `main` matches `origin/main`.
-
-## Security/privacy
-
-Please report security issues privately to the repository owner instead of opening a public issue with exploit details.
+Keep product changes in `src/` and regression tests in `test/`. Include setup or migration notes and the checks run in your PR. When targeting `main`, use a SemVer version greater than the base version and update `CHANGELOG.md`. See [AGENTS.md](AGENTS.md) for contributor guidance and [SECURITY.md](SECURITY.md) for private vulnerability reporting.

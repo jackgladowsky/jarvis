@@ -1,0 +1,19 @@
+.workspace-mast, .extra-pages { box-sizing: border-box; width: 100%; max-width: 1100px; margin: 12px auto 0; padding-inline: 15px; }
+.workspace-mast { position: sticky; top: 0; z-index: 12; }
+.extra-pages { display: flex; flex-wrap: wrap; gap: 16px; }
+/* Ordinary tab navigation, not a new dashboard introduction on each click. */
+.with-workspace-bar .page.content-ready > .page-content,
+.with-workspace-bar .page-column,
+.with-workspace-bar .footer { animation: none; }
+.with-workspace-bar > :is(.header-container, .mobile-navigation, .mobile-navigation-offset) { display: none; }
+@media (max-width: 1190px) {
+    .with-workspace-bar .page-columns { flex-direction: column; }
+    .with-workspace-bar .page-columns > .page-column { display: block; }
+}
+@media (max-width: 600px) { .workspace-mast, .extra-pages { margin-top: 8px; padding-inline: 8px; } }
+.jarvis-launch { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 1.6rem; padding: 2.15rem var(--widget-content-horizontal-padding); }
+.jarvis-kicker { color: var(--color-primary); font-size: var(--font-size-h6); letter-spacing: .09em; }
+.jarvis-launch h2 { color: var(--color-text-highlight); font-size: 2.5rem; margin: .45rem 0 .25rem; }
+.jarvis-launch p { color: var(--color-text-paragraph); max-width: 44ch; }
+.jarvis-launch-action { display: inline-flex; min-height: 4rem; gap: 1.15rem; align-items: center; padding-inline: 1.25rem; color: var(--color-primary); border: 1px solid var(--color-popover-border); border-radius: var(--border-radius); }
+.jarvis-launch-action:hover { background: var(--color-widget-background-highlight); border-color: var(--color-primary); }
