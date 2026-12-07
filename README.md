@@ -39,6 +39,6 @@ Private configuration, credentials, workspace, and traces live **outside the che
 - [JARVIS ops skill](.agents/skills/jarvis-ops/SKILL.md): check or restart the live user service, verify changes, and manage host maintenance timers.
 - [Trace inspection](docs/traces.md): reconstruct a delivered reply or check session health.
 - [Conversation memory proposal](docs/memory.md): restart continuity, semantic recall, and what a subagent may see.
-- [Background tasks](docs/subagents.md): delegate multi-step work to subagents now or on a schedule; get checkpoints, reminders, and daily Gmail digests in private Chat. Build and revise private static-site previews with project files and isolated JavaScript tests. Arbitrary repo execution and backend services are not supported.
+- [Background tasks](docs/subagents.md): delegate multi-step work to subagents now or on a schedule; get checkpoints, reminders, and daily Gmail digests in private Chat. Build and revise private static-site previews with project files and isolated JavaScript tests. For changes to JARVIS itself, a repo task edits a separate worktree and returns a local branch after restricted Docker tests. No automatic push, merge, or production deploy.
 - [Product design](docs/design.md) and [development roadmap](docs/roadmap.md): intended behavior and acceptance tests.
 - [Contributing](CONTRIBUTING.md) and [security](SECURITY.md).

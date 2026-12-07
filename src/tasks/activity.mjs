@@ -1,6 +1,6 @@
 // Read-only projection for the primary owner's workspace. Never retain tool
 // inputs, outputs, model messages, mailbox contents or finished deliverables.
-const titles = { preview:'Build preview', research:'Research', gmail_digest:'Inbox digest', proactive_review:'Proactive review' };
+const titles = { repo:'Test a JARVIS change', preview:'Build preview', research:'Research', gmail_digest:'Inbox digest', proactive_review:'Proactive review' };
 const line = (s, n) => (s ?? '').trim().split(/\r?\n/,1)[0].slice(0,n).toWellFormed();
 export function taskActivity(readRows, now = Date.now) {
   const listeners = new Set(), live = new Map();

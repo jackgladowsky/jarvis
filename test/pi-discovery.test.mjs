@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
@@ -135,6 +137,18 @@ test('a general subagent can review supplied code without any search connector',
   assert.deepEqual(await run(task, signal, ()=>{}), {state:'done',text:'Done.'});
   assert.deepEqual(requests.map(x=>x.names), [['report_to_parent']]);
   assert.equal((await run({...task, kind:'research'}, signal, ()=>{})).state, 'blocked');
+});
+
+test('a scripted Pi repo worker fixes a failing test and returns a locally checked commit and screenshot', {skip:process.env.RUN_REPO_SMOKE!=='1'}, async t=>{
+  const repoCall=(id,args)=>[call(id,'jarvis_repo',args)];
+  const check={action:'check',test:'test/sample-branch.test.mjs',ui:true};
+  const f=await fixture(t,[repoCall('test',{action:'write',path:check.test,content:`import assert from 'node:assert/strict'; import {existsSync} from 'node:fs'; import {label} from '../src/sample-branch.mjs'; assert.equal(label(),'ready'); assert.ok(process.getuid()!==0); for(const path of ['/var/run/docker.sock','/home/jack/.jarvis','/input/.git']) assert.equal(existsSync(path),false); assert.equal(process.env.JARVIS_OWNER_ID,undefined);`}),repoCall('red',check),repoCall('fix',{action:'write',path:'src/sample-branch.mjs',content:`export const label=()=> 'ready';`}),repoCall('green',check),answer]);
+  const git=promisify(execFile),repo=join(f.config.cwd,'repo');
+  await git('git',['clone','--quiet','--no-hardlinks','--single-branch','--no-tags',process.cwd(),repo]);
+  const run=subagentRunner({config:f.config,record:f.record,getSearch:()=>assert.fail('repo worker should have no web connector'),repo,projectRoot:join(f.config.cwd,'tasks'),previewOrigin:'https://private.example'});
+  const r=await run({kind:'repo',id:11,origin:'fixture',assignment:'Fix the sample regression'},new AbortController().signal,()=>{});
+  const outcomes=f.events.filter(e=>e.type==='tool.outcome');assert.deepEqual(outcomes.map(e=>e.status),['ok','error','ok','ok'],outcomes.at(-1)?.error);assert.ok(f.requests.every(q=>q.names.length===2 && q.names.includes('jarvis_repo') && q.names.includes('report_to_parent')));
+  assert.equal(r.state,'done');assert.match(r.artifact,/data:image\/png;base64,iVBOR/);const [,branch,sha]=/Local branch: (\S+)\nCommit: ([0-9a-f]{40})/.exec(r.text);assert.equal((await git('git',['rev-parse',branch],{cwd:repo})).stdout.trim(),sha);assert.notEqual((await git('git',['rev-parse','HEAD'],{cwd:repo})).stdout.trim(),sha);
 });
 
 test('background Pi session searches and checkpoints without becoming an owner turn', async t => {

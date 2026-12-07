@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Bot } from 'grammy';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { createRecentChatRestore, restoreLimit } from './memory/recent-chat.mjs';
@@ -113,7 +114,7 @@ async function main() {
   const digestSearch = connectors => connectors.find(t=>t.jarvisCapability==='gmail' && t.name.endsWith('__search_threads'));
   const workerConfig={cwd,agentDir,modelRuntime,model,thinkingLevel:process.env.JARVIS_THINKING_LEVEL};
   const subagent=subagentRunner({config:workerConfig,getSearch:()=>searchForWorkers,record,
-    projectRoot:join(dir,`preview-projects-${owner}-${historyId}`),previewOrigin:primarySettings?.origin});
+    repo:fileURLToPath(new URL('..',import.meta.url)),projectRoot:join(dir,`preview-projects-${owner}-${historyId}`),previewOrigin:primarySettings?.origin});
   const digest=mailDigestRunner({config:workerConfig,getMail:()=>mailForDigest,record});
   const review=proactiveReviewRunner({config:workerConfig,getMail:()=>mailForDigest,notes:ownerNotes,record,
     window:(from,to)=>web.history.reviewWindow(from,to),previous:id=>taskStore.lastReceipt(id)});

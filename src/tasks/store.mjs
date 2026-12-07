@@ -64,7 +64,7 @@ export function taskStore(db, append) {
       q("UPDATE background_tasks SET state='done',result=assignment WHERE state='scheduled' AND kind='reminder' AND dueAt<=?").run(now);
       return missed.changes;
     },
-    claim(now = Date.now()) { return q(`UPDATE background_tasks SET state='running' WHERE id=(SELECT id FROM background_tasks WHERE kind IN ('task','research','gmail_digest','preview','proactive_review') AND
+    claim(now = Date.now()) { return q(`UPDATE background_tasks SET state='running' WHERE id=(SELECT id FROM background_tasks WHERE kind IN ('task','research','gmail_digest','preview','repo','proactive_review') AND
       (state='queued' OR (state='scheduled' AND dueAt BETWEEN ? AND ?)) ORDER BY id LIMIT 1) RETURNING *`).get(now-catchUpMs,now); },
     reschedule(id,{dueAt,timeZone},dailyTime) {
       if (get(id)?.kind==='proactive_review') throw Error('The proactive review uses fixed Eastern daytime hours.');
@@ -79,7 +79,7 @@ export function taskStore(db, append) {
       return q("UPDATE background_tasks SET state='scheduled',digestCursor=dueAt,dueAt=?,checkpoint='Last review completed silently.',result='',delivered=0 WHERE id=? AND state='running' AND dueAt=?").run(next,id,t.dueAt).changes>0;
     },
     finish(id, state, text, artifact) {
-      if (artifact !== undefined && (typeof artifact !== 'string' || Buffer.byteLength(artifact)>200000 || get(id)?.kind!=='preview' || state!=='done')) throw Error('Invalid preview');
+      if (artifact !== undefined && (typeof artifact !== 'string' || Buffer.byteLength(artifact)>(get(id)?.kind==='repo'?1300000:200000) || !['preview','repo'].includes(get(id)?.kind) || state!=='done')) throw Error('Invalid preview');
       db.exec('BEGIN IMMEDIATE');
       try {
         const ok=q("UPDATE background_tasks SET state=?,result=?,delivered=0 WHERE id=? AND state='running'").run(state,redactTraceText(text),id).changes>0;
@@ -91,7 +91,7 @@ export function taskStore(db, append) {
     cancel(id) {
       db.exec('BEGIN IMMEDIATE');
       try {
-        const ok=q(`UPDATE background_tasks SET state='cancelled',result='' WHERE id=? AND (state IN ${states} OR (state IN ('failed','done') AND (delivered=0 OR kind='preview')))`).run(id).changes>0;
+        const ok=q(`UPDATE background_tasks SET state='cancelled',result='' WHERE id=? AND (state IN ${states} OR (state IN ('failed','done') AND (delivered=0 OR kind IN ('preview','repo'))))`).run(id).changes>0;
         if(ok) q('DELETE FROM site_previews WHERE taskId=?').run(id);
         db.exec('COMMIT');return ok;
       } catch(e){db.exec('ROLLBACK');throw e;}
@@ -109,9 +109,9 @@ export function taskStore(db, append) {
     },
     resume(id, context, now = Date.now()) {
       const task = get(id);
-      if (!task || task.dailyTime || !['task','research','preview'].includes(task.kind) || (task.dueAt !== null && task.dueAt > now)) return false;
+      if (!task || task.dailyTime || !['task','research','preview','repo'].includes(task.kind) || (task.dueAt !== null && task.dueAt > now)) return false;
       if (['failed','cancelled','done'].includes(task.state) && !room()) throw Error('Background task limit reached');
-      return q("UPDATE background_tasks SET state='queued',assignment=?,result='',delivered=0 WHERE id=? AND (state IN ('paused','blocked','failed','cancelled') OR (kind='preview' AND state='done' AND delivered=1 AND ?=1))").run(context ? redactTraceText(context) : task.assignment,id,context?1:0).changes > 0;
+      return q("UPDATE background_tasks SET state='queued',assignment=?,result='',delivered=0 WHERE id=? AND (state IN ('paused','blocked','failed','cancelled') OR (kind IN ('preview','repo') AND state='done' AND delivered=1 AND ?=1))").run(context ? redactTraceText(context) : task.assignment,id,context?1:0).changes > 0;
     },
     hasPending: () => !!q("SELECT 1 FROM background_tasks WHERE delivered=0 AND state IN ('done','blocked','failed') LIMIT 1").get(),
     publish(now = Date.now()) {
@@ -120,6 +120,7 @@ export function taskStore(db, append) {
       const target = q("SELECT id FROM messages WHERE role='user' AND runId=?").get(task.origin);
       db.exec('BEGIN IMMEDIATE');
       try {
+        if(task.kind==='repo' && task.state==='done') q('UPDATE site_previews SET live=draft,draft=NULL WHERE taskId=?').run(task.id);
         if(task.kind==='preview' && task.state==='done') {
           const ok=q('UPDATE site_previews SET live=draft,draft=NULL WHERE taskId=? AND draft IS NOT NULL').run(task.id).changes;
           if(!ok) throw Error('Missing checked build');
