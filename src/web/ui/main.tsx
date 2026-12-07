@@ -55,6 +55,15 @@ function App() {
   const [tailnet, setTailnet] = useState(false);
   const [rows, setMessages] = useState<Message[]>([]);
   const messages = useMemo(() => rows.map(displayMessage), [rows]);
+  const taskPosts = useMemo(() => {
+    const posts = new Map<string,number>();
+    for (const m of rows) {
+      const id = m.role === 'assistant' && /^task:(\d+):/.exec(m.runId ?? '')?.[1];
+      const heading = id && /^Task #(\d+) · (blocked|failed|done)\n\n/.exec(m.text);
+      if (heading && heading[1] === id) posts.set(`${id}:${heading[2]}`,m.id);
+    }
+    return posts;
+  },[rows]);
   const [target, setTarget] = useState<Message | null>(null);
   const [cards, setCards] = useState<Approval[]>([]);
   const [deciding, setDeciding] = useState('');
@@ -212,7 +221,7 @@ function App() {
   const composerProps = { draft, busy, onChange: setDraft, onSubmit: send };
   return <div className="workspace">
     <WorkspaceHeader page={page} />
-    {view === 'chat' && page === 'chat' && tasks && <TaskDrawer rows={tasks} stale={tasksStale} />}
+    {view === 'chat' && page === 'chat' && tasks && <TaskDrawer rows={tasks} stale={tasksStale} posts={taskPosts} onLocate={locate} />}
     {view !== 'chat' ? <main className="gate"><section className="gate-inner"><Fold />
       {view === 'loading' ? <p role="status">Connecting…</p> : view === 'locked' ? <form onSubmit={login}><h1>Workspace access</h1><label htmlFor="passcode">Passcode</label><input autoFocus id="passcode" type="password" autoComplete="current-password" required value={passcode} onChange={e => setPasscode(e.target.value)} />
         {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={authBusy || !passcode}>{authBusy ? 'Opening…' : 'Open workspace'}</button></form>

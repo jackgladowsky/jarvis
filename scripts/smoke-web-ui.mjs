@@ -138,6 +138,8 @@ try {
   await ev(`document.querySelector('.task-item summary').click()`); await shown('Found both prices.');
   activity({...task,id:7}, {...task,id:9,state:'done',tool:null}, {...task,state:'blocked',note:'Which price cap?',tool:null}); await shown('Which price cap?');
   assert.ok(await ev(`document.querySelector('.task-item').matches('[open][data-state="blocked"]') && !!document.querySelector('.task-recent:not([open])')`));
+  await shown('No matching update in recent Chat.');
+  assert.ok(await ev(`!!document.querySelector('.task-symbol[aria-label="Blocked"] svg') && !document.querySelector('.task-post')`));
   await ev(`document.querySelector('button[aria-label="Close activity"]').click()`);
   assert.ok(await ev(`!document.querySelector('.task-drawer') && document.querySelector('.chat textarea').value.endsWith('https://example.test/story')`));
   await select('Dashboard');
@@ -223,8 +225,11 @@ try {
   const tap = async selector => {await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await center(selector)]}); await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});};
   await tap('.tasks-toggle'); await shown('Which price cap?');
   await tap('.task-item summary'); await wait(() => ev(`!!document.querySelector('.task-item[open]')`));
-  await tap('.tasks-toggle');
-  await wait(() => ev(`!document.querySelector('.task-drawer')`));
+  const receipt = { ...row('Task #3 · blocked\n\nFixture blocker report.', 'assistant'), runId:'task:3:fixture' };
+  messages.push(receipt); for (const sub of subscribers) sub.write(`event: row\ndata: ${JSON.stringify(receipt)}\n\n`);
+  await shown('Last blocked update in Chat'); await tap('.task-post');
+  await wait(() => ev(`document.activeElement.id === 'message-${receipt.id}' && !document.querySelector('.task-drawer')`));
+  activity({...task,state:'paused',tool:null}); await wait(() => ev(`document.querySelector('.tasks-toggle').dataset.signal === 'idle'`));
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
   assert.equal(await ev('document.documentElement.scrollWidth <= innerWidth'), true);
   await size(390, 844, true); assert.ok(await inlineFooter()); assert.ok(await chatAligned()); assert.ok(await toolsBelowChat()); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });

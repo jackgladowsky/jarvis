@@ -47,23 +47,25 @@ a { color: var(--copper); text-underline-offset: .22em; }
 .tasks-toggle { width: 32px; height: 56px; display: grid; align-items: center; justify-items: end; padding: 0; color: var(--secondary); }
 .tasks-toggle span { display: grid; place-items: center; width: 13px; height: 42px; background: var(--surface); border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; }
 .tasks-toggle span::before { content: ''; width: 3px; height: 16px; border-radius: 3px; background: currentColor; }
-.tasks-toggle[data-signal=working] { color: var(--positive); }.tasks-toggle[data-signal=attention] { color: var(--copper); }
+.tasks-toggle[data-signal=working] { color: var(--positive); }.tasks-toggle[data-signal=blocked] { color: var(--copper); }
 .tasks-toggle:is(:hover,:focus-visible,[aria-expanded=true]) span { width: 19px; background: var(--raised); }
 .tasks-toggle:focus-visible { outline-offset: -3px; }
 .task-drawer { position: absolute; right: 100%; top: 50%; transform: translateY(-45%); width: min(23rem, calc(100vw - 58px - env(safe-area-inset-right, 0px))); max-height: min(74dvh, 42rem); overflow: auto; overscroll-behavior: contain; background: var(--surface); border: 1px solid var(--line); border-radius: var(--corner); box-shadow: 0 8px 28px #0004; padding: 8px 12px; color: var(--text); font: 14px/1.4 var(--prose); overflow-wrap: anywhere; }
 .task-drawer header { display: flex; justify-content: space-between; align-items: center; }
 .task-drawer header button, .task-recent > summary { min-height: 36px; padding: 8px 2px; color: var(--muted); font-size: 12px; }
-.task-drawer h2 { font-size: 15px; }.task-drawer ul { list-style: none; margin: 0; padding: 0; }
+.task-drawer h2 { display: flex; gap: 7px; align-items: center; font-size: 15px; }.task-drawer h2 svg { color: var(--copper); }.task-drawer header button { width: 36px; display: grid; place-items: center; }.task-drawer ul { list-style: none; margin: 0; padding: 0; }
 .task-drawer li, .task-recent { border-top: 1px solid var(--hairline); }.task-drawer summary { cursor: pointer; }
-.task-item > summary { display: grid; grid-template-columns: 8px minmax(0,1fr) auto; align-items: center; gap: 1px 6px; min-height: 44px; padding: 6px 2px; }
+.task-item > summary { display: grid; grid-template-columns: 30px minmax(0,1fr) 16px; align-items: center; gap: 1px 8px; min-height: 44px; padding: 6px 2px; }
 .task-item > summary::-webkit-details-marker { display: none; }
-.task-item > summary::before { content: '›'; color: var(--secondary); text-align: center; }
-.task-item[open] > summary::before { transform: rotate(90deg); }.task-item[open] .task-peek { display: none; }
+.task-symbol { grid-row: 1 / span 2; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb,currentColor 10%, transparent); color: var(--muted); }
+.task-arrow { grid-column: 3; grid-row: 1 / span 2; display: grid; color: var(--secondary); }.task-arrow svg { width: 14px; }
+.task-item[open] .task-arrow { transform: rotate(90deg); }.task-item[open] .task-peek { display: none; }
 .task-item:not([open]) strong, .task-peek { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.task-state { font: 11px var(--mono); color: var(--secondary); }.task-item[data-state=running] .task-state { color: var(--positive); }
-.task-item:is([data-state=blocked],[data-state=paused]) .task-state { color: var(--copper); }
-.task-peek { grid-column: 2 / -1; color: var(--muted); font-size: 13px; }
-.task-info { padding: 0 2px 8px 16px; font-size: 13px; }.task-info p { margin: 0 0 4px; }
+.task-item:is([data-state=running],[data-state=done]) .task-symbol { color: var(--positive); }
+.task-item[data-state=blocked] .task-symbol { color: var(--copper); }.task-item[data-state=failed] .task-symbol { color: var(--negative); }
+.task-caption { color: var(--muted); }.task-post { display: flex; align-items: center; gap: 6px; padding: 5px 0; min-height: 36px; color: var(--copper); }
+.task-peek { grid-column: 2; grid-row: 2; color: var(--muted); font-size: 13px; }
+.task-info { padding: 0 2px 8px 40px; font-size: 13px; }.task-info p { margin: 0 0 4px; }
 .task-info b, .task-info small, .task-empty, .task-drawer [role=status] { color: var(--muted); }.task-empty { padding-block: 6px; }
 @media (hover:hover) { .task-drawer summary:hover { background: var(--raised); } }
 @media (pointer: coarse) { .tasks-toggle { width: 44px; } }
