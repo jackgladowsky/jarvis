@@ -6,10 +6,10 @@ import remarkGfm from 'remark-gfm';
 
 type Activity = { durationMs: number; count: number; tools: { name: string; status: 'done' | 'error' | 'unconfirmed' }[] };
 export type Message = { runId?: string; replyTo?: number; activity?: Activity; id: number; role: 'user' | 'assistant'; surface: 'web' | 'telegram'; text: string; time: string };
-type Glyph = 'send' | 'search' | 'logout' | 'down' | 'close' | 'copy' | 'check' | 'pulse' | 'pause' | 'barrier' | 'clock' | 'missed' | 'failed' | 'stop' | 'chat' | 'chevron';
+type Glyph = 'send' | 'search' | 'logout' | 'down' | 'close' | 'copy' | 'check' | 'pulse' | 'pause' | 'barrier' | 'clock' | 'missed' | 'failed' | 'stop' | 'chat' | 'chevron' | 'calendar';
 const paths: Record<Glyph, string> = {
   send: 'M12 19V5m-6 6 6-6 6 6', down: 'M12 5v14m-6-6 6 6 6-6', search: 'M16 16l4 4M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z',
-  pulse: 'M2 12h5l3-8 4 16 3-8h5', pause:'M8 5v14M16 5v14', barrier:'m8 3-5 5v8l5 5h8l5-5V8l-5-5zM7 12h10',
+  calendar:'M3 6h18v15H3zM3 10h18M8 3v5m8-5v5', pulse: 'M2 12h5l3-8 4 16 3-8h5', pause:'M8 5v14M16 5v14', barrier:'m8 3-5 5v8l5 5h8l5-5V8l-5-5zM7 12h10',
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 6v6l4 2', missed:'M4 4l16 16M4 11a8 8 0 0 0 10 9M9 4a8 8 0 0 1 11 11',
   failed:'m12 3 10 17H2zM12 9v4m0 3v.5', stop:'M5 5h14v14H5z', chat:'M3 4h18v12H9l-6 4z', chevron:'m9 6 6 6-6 6',
   logout: 'M10 5H5v14h5m4-11 4 4-4 4m-4-4h8', close: 'm6 6 12 12M6 18 18 6', copy: 'M9 8h11v13H9zM5 16H3V3h11v2', check: 'm4 12 5 5L20 6',

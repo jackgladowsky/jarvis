@@ -119,7 +119,7 @@ try {
   await screenshot('wide-dashboard'); await size(1280, 800); await screenshot('desktop-dashboard');
   await ev("document.querySelector('.feeds button').click()"); await wait(() => ev(`location.href === '${chatURL}' && document.querySelector('.chat textarea').value.endsWith('https://example.test/story')`));
   assert.equal(chatPosts, 0);
-  const task = { id:3,state:'running',title:'Compare fixture plans',note:'Found both prices.',tool:'Searching the web',updatedAt:Date.now(),toolSince:Date.now() };
+  const task = { id:3,trigger:'now',nextAt:null,state:'running',title:'Compare fixture plans',note:'Found both prices.',tool:'Searching the web',updatedAt:Date.now(),toolSince:Date.now() };
   const activity = (...rows) => { for (const sub of subscribers) sub.write(`event: task-activity\ndata: ${JSON.stringify(rows)}\n\n`); };
   await wait(() => subscribers.size); activity(task);
   await wait(() => ev(`!!document.querySelector('button[aria-label="Activity · 1 running"]')`));
@@ -136,8 +136,10 @@ try {
   await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
   await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13}); await shown('Searching the web');
   await ev(`document.querySelector('.task-item summary').click()`); await shown('Found both prices.');
-  activity({...task,id:7}, {...task,id:9,state:'done',tool:null}, {...task,state:'blocked',note:'Which price cap?',tool:null}); await shown('Which price cap?');
+  activity({...task,id:7,trigger:'once'}, {...task,id:8,trigger:'recurring',state:'scheduled',nextAt:Date.now()+86400000,tool:null}, {...task,id:9,state:'done',tool:null}, {...task,state:'blocked',note:'Which price cap?',tool:null}); await shown('Which price cap?');
   assert.ok(await ev(`document.querySelector('.task-item').matches('[open][data-state="blocked"]') && !!document.querySelector('.task-recent:not([open])')`));
+  assert.ok(await ev(`document.querySelector('[aria-label="On demand"] .task-item').dataset.state === 'blocked' && document.querySelector('[aria-label="Scheduled"] .task-item').dataset.state === 'running' && document.querySelector('.tasks-toggle').ariaLabel === 'Activity · 1 running · 1 blocked'`));
+  await ev(`document.querySelector('[aria-label="Scheduled"] .task-recent summary').click()`); await shown('Next ·');
   await shown('No matching update in recent Chat.');
   assert.ok(await ev(`!!document.querySelector('.task-symbol[aria-label="Blocked"] svg') && !document.querySelector('.task-post')`));
   await ev(`document.querySelector('button[aria-label="Close activity"]').click()`);

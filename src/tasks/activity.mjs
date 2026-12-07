@@ -6,11 +6,11 @@ export function taskActivity(readRows, now = Date.now) {
   const listeners = new Set(), live = new Map();
   let queued = false;
   function snapshot() {
-    return readRows().map(({id,kind,state,assignment,checkpoint,blocker,updatedAt}) => {
+    return readRows().map(({id,kind,state,assignment,checkpoint,blocker,updatedAt,dueAt,recurring}) => {
       const privateReview = kind === 'gmail_digest' || kind === 'proactive_review';
       const info = state === 'running' && live.get(id);
       const latestTool = info && [...info.calls.values()].at(-1);
-      return { id, state, title: (!privateReview && line(assignment,80)) || titles[kind] || 'Background task',
+      return { id, state, trigger: recurring ? 'recurring' : dueAt != null ? 'once' : 'now', nextAt: state === 'scheduled' ? dueAt : null, title: (!privateReview && line(assignment,80)) || titles[kind] || 'Background task',
         note: privateReview ? (state === 'blocked' ? 'See the private task update in Chat.' : '') : line(state === 'blocked' ? blocker : checkpoint,180),
         updatedAt: Math.max(updatedAt ?? 0, info?.at ?? 0) || null, tool: latestTool?.label ?? null, toolSince: latestTool?.since ?? null };
     });

@@ -31,9 +31,9 @@ export function taskStore(db, append) {
     UPDATE background_tasks SET updatedAt=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE id=NEW.id; END;
     CREATE TRIGGER IF NOT EXISTS task_activity_changed AFTER UPDATE OF state,checkpoint ON background_tasks BEGIN
     UPDATE background_tasks SET updatedAt=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE id=NEW.id; END;`);
-  const activity = q(`SELECT id,kind,state,substr(assignment,1,80) AS assignment,substr(checkpoint,1,180) AS checkpoint,
+  const activity = q(`SELECT id,kind,state,dueAt,dailyTime IS NOT NULL AS recurring,substr(assignment,1,80) AS assignment,substr(checkpoint,1,180) AS checkpoint,
     CASE WHEN state='blocked' AND kind NOT IN ('gmail_digest','proactive_review') THEN substr(result,1,180) END AS blocker,updatedAt
-    FROM background_tasks WHERE kind!='reminder' AND state!='scheduled' ORDER BY state IN ('running','queued','paused','blocked') DESC, updatedAt DESC,id DESC LIMIT 38`);
+    FROM background_tasks WHERE kind!='reminder' ORDER BY state IN ('running','queued','paused','blocked','scheduled') DESC, updatedAt DESC,id DESC LIMIT 38`);
   const get = id => q('SELECT * FROM background_tasks WHERE id=?').get(id);
   const states = "('scheduled','queued','running','paused','blocked')";
   const room = () => q(`SELECT COUNT(*) AS n FROM background_tasks WHERE state IN ${states}`).get().n < 32;
@@ -54,15 +54,17 @@ export function taskStore(db, append) {
     },
     recover() { q("UPDATE background_tasks SET state='paused' WHERE state='running'").run(); },
     wake(now) {
+      let rearmed = 0;
       for (const t of q(`SELECT * FROM background_tasks WHERE dailyTime IS NOT NULL AND dueAt < ? AND
         (state='scheduled' OR (kind='reminder' AND state='done' AND delivered=0))`).all(now-catchUpMs)) {
         const due = dailySlot(now,t.timeZone,t.dailyTime,{includeRecent:true,lower:t.dueAt+1});
         q("UPDATE background_tasks SET dueAt=?,state='scheduled',result='',delivered=0 WHERE id=?").run(due,t.id);
+        if (t.kind !== 'reminder') rearmed++;
       }
       const missed = q(`UPDATE background_tasks SET state='missed',result='Missed the one-hour catch-up window.' WHERE dailyTime IS NULL AND dueAt < ? AND
         (state='scheduled' OR (kind='reminder' AND state='done' AND delivered=0))`).run(now-catchUpMs);
       q("UPDATE background_tasks SET state='done',result=assignment WHERE state='scheduled' AND kind='reminder' AND dueAt<=?").run(now);
-      return missed.changes;
+      return missed.changes + rearmed;
     },
     claim(now = Date.now()) { return q(`UPDATE background_tasks SET state='running' WHERE id=(SELECT id FROM background_tasks WHERE kind IN ('task','research','gmail_digest','preview','repo','proactive_review') AND
       (state='queued' OR (state='scheduled' AND dueAt BETWEEN ? AND ?)) ORDER BY id LIMIT 1) RETURNING *`).get(now-catchUpMs,now); },

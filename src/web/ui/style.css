@@ -54,6 +54,7 @@ a { color: var(--copper); text-underline-offset: .22em; }
 .task-drawer header { display: flex; justify-content: space-between; align-items: center; }
 .task-drawer header button, .task-recent > summary { min-height: 36px; padding: 8px 2px; color: var(--muted); font-size: 12px; }
 .task-drawer h2 { display: flex; gap: 7px; align-items: center; font-size: 15px; }.task-drawer h2 svg { color: var(--copper); }.task-drawer header button { width: 36px; display: grid; place-items: center; }.task-drawer ul { list-style: none; margin: 0; padding: 0; }
+.task-group h3 { display: flex; align-items: center; gap: 7px; margin: 10px 0 4px; font: 12px var(--mono); color: var(--muted); }.task-group h3 svg { width: 15px; }
 .task-drawer li, .task-recent { border-top: 1px solid var(--hairline); }.task-drawer summary { cursor: pointer; }
 .task-item > summary { display: grid; grid-template-columns: 30px minmax(0,1fr) 16px; align-items: center; gap: 1px 8px; min-height: 44px; padding: 6px 2px; }
 .task-item > summary::-webkit-details-marker { display: none; }

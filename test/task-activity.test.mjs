@@ -15,12 +15,25 @@ test('owner activity projects checkpoints and parallel worker tool lifetimes wit
   assert.equal(a.snapshot()[0].tool,'Working on the preview'); call('tool.outcome','jarvis_project','second');
   call('tool.start','jarvis_project','nope',{kind:undefined});
   await Promise.resolve(); assert.equal(pushes.length,1); const [row]=pushes[0];
-  assert.equal(pushes[0].length,1); assert.equal(row.title,'Compare plans'); assert.equal(row.note,'Found prices.');
+  assert.equal(pushes[0].length,2); assert.equal(row.trigger,'now'); assert.equal(pushes[0][1].trigger,'once'); assert.equal(row.title,'Compare plans'); assert.equal(row.note,'Found prices.');
   assert.equal(row.tool,'Searching the web'); assert.ok(row.updatedAt>0); assert.ok(row.toolSince>0);
   assert.doesNotMatch(JSON.stringify(row),/extra inputs|Long working notes|PRIVATE/);
   call('tool.outcome','exa__web_search_exa','first'); assert.equal(a.snapshot()[0].tool,null);
   s.finish(id,'blocked','Which plan?\nextra'); a.stopped(id); assert.equal(a.snapshot()[0].note,'Which plan?');
   off(); await Promise.resolve(); assert.equal(pushes.length,1);
+});
+
+test('a scheduled worker keeps its origin through execution and completion; recurring work re-arms', t => {
+  const h=openSharedChat(':memory:'); t.after(()=>h.close());
+  const s=h.openTasks(), due=Date.UTC(2026,11,8,12); h.append({role:'user',surface:'web',runId:'r',text:'Fixture'});
+  const snap=taskActivity(s.activityRows).snapshot;
+  for(const [call,dailyTime] of [['once',null],['recurring','12:00']]) {
+    const {id}=s.enqueue('r',call,'Work',{dueAt:due,timeZone:'UTC',dailyTime}); const get=()=>snap().find(t=>t.id===id);
+    assert.equal(get().state,'scheduled'); assert.equal(get().nextAt,due); assert.equal(get().trigger,call);
+    s.claim(due); assert.equal(get().state,'running'); assert.equal(get().nextAt,null); assert.equal(get().trigger,call);
+    s.finish(id,'done','Complete'); s.publish(due); assert.equal(get().trigger,call);
+    assert.equal(get().state,dailyTime?'scheduled':'done'); assert.equal(get().nextAt,dailyTime?due+86400000:null);
+  }
 });
 
 test('private review details and full finished results never appear in the drawer',()=>{
