@@ -12,9 +12,9 @@ const exec=promisify(execFile);
 test('private checked tree, not live changes, becomes a resumable local branch',async t=>{
   const home=await mkdtemp(join(tmpdir(),'jarvis-branch-test-'));t.after(()=>rm(home,{recursive:true,force:true}));
   const repo=join(home,'repo'),root=join(home,'tasks');await mkdir(repo);const git=(...args)=>exec('git',['-c','core.hooksPath=/dev/null','-c','user.name=Fixture','-c','user.email=test@localhost','-c','commit.gpgSign=false',...args],{cwd:repo});
-  await git('init','-q');await mkdir(join(repo,'src'));await mkdir(join(repo,'test'));await writeFile(join(repo,'src/app.mjs'),'base');await writeFile(join(repo,'test/app.test.mjs'),'test');await writeFile(join(repo,'pnpm-lock.yaml'),'lock');await git('add','.');await git('commit','-qm','base');await writeFile(join(repo,'src/app.mjs'),'unrelated owner edit');
+  await git('init','-q');await mkdir(join(repo,'src'));await mkdir(join(repo,'test'));await writeFile(join(repo,'src/app.mjs'),'base');await writeFile(join(repo,'test/app.test.mjs'),'test');await writeFile(join(repo,'pnpm-lock.yaml'),'lock');await writeFile(join(repo,'package.json'),'{}');await git('add','.');await git('commit','-qm','base');await writeFile(join(repo,'src/app.mjs'),'unrelated owner edit');
   const ctl=new AbortController(),signal=ctl.signal;let snapshots=0;
-  const args={repo,root,id:11,signal,record:async()=>{},check:async({snapshot})=>{assert.notEqual(await readFile(join(snapshot,'src/app.mjs'),'utf8'),'unrelated owner edit');await assert.rejects(access(join(snapshot,'.git')));snapshots++;return {};}};
+  const args={repo,root,id:11,signal,dependencies:async(_,fn)=>fn({}),record:async()=>{},check:async({snapshot})=>{assert.notEqual(await readFile(join(snapshot,'src/app.mjs'),'utf8'),'unrelated owner edit');await assert.rejects(access(join(snapshot,'.git')));snapshots++;return {};}};
   let project=await repoProject(args);const call=a=>project.tool.execute('fixture',a);
   await withWorkerTurn('ordinary',signal,()=>assert.rejects(call({action:'list'}),/owner turn/));
   await withWorkerTurn('coding',signal,async()=>{
@@ -22,6 +22,8 @@ test('private checked tree, not live changes, becomes a resumable local branch',
     await assert.rejects(call({action:'write',path:'../app.mjs',content:'no'}),/Invalid source/);
     await symlink(home,join(root,'11/src/outside'));await assert.rejects(call({action:'write',path:'src/outside/no.mjs',content:'no'}),/Unsafe source directory/);
     const write=content=>call({action:'write',path:'src/app.mjs',content}),check=()=>call({action:'check',test:'test/app.test.mjs'});
+    for(const path of ['README.md','scripts/new/nested/helper.sh','examples/config.yaml']) await call({action:'write',path,content:'candidate'});
+    for(const path of ['.git/config','../x','deep/.git/index','.gitattributes']) await assert.rejects(call({action:'write',path,content:'no'}),/Invalid source/);
     await write('candidate');await check();await write('revision');await assert.rejects(project.finish(),/Run check/);await check();
     const first=await project.finish();assert.equal((await git('show',first.sha+':src/app.mjs')).stdout,'revision');assert.equal(await readFile(join(repo,'src/app.mjs'),'utf8'),'unrelated owner edit');
     project=await repoProject(args);assert.equal((await call({action:'read',path:'src/app.mjs'})).content[0].text,'revision');await write('follow-up');await check();const second=await project.finish();assert.equal(first.branch,second.branch);assert.equal((await git('rev-parse',second.sha+'^')).stdout.trim(),first.sha);

@@ -12,4 +12,5 @@ cp "$(command -v node)" "$stage/node"
 cp -r "${COREPACK_HOME:-$HOME/.cache/node/corepack}/v1/pnpm/$(pnpm --version)" "$stage/pnpm"
 cp deploy/repo-runner/Dockerfile "$stage/"
 chmod 755 "$stage/node"
-docker build --label "jarvis.lock=$(git hash-object "$stage/pnpm-lock.yaml")" -t jarvis-repo-runner:local "$stage"
+key=$(node --input-type=module -e 'import {readFileSync} from "node:fs"; import {depsKey} from "./src/tasks/repo-dependencies.mjs"; console.log(depsKey(JSON.parse(readFileSync(process.argv[1]))))' "$stage/package.json")
+docker build --label "jarvis.deps=$key" --label "jarvis.lock=$(git hash-object "$stage/pnpm-lock.yaml")" -t jarvis-repo-runner:local "$stage"
