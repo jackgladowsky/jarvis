@@ -18,20 +18,25 @@ export const watchdogClock = {
 
 // This is a per-attempt policy. Only the dispatcher owns the clock and stop
 // decision. Raw trace events, tool starts and model streaming are not progress.
-export function taskWatchdog(task, signal, clock, expire) {
+export function taskWatchdog(task, signal, clock, expire, expectedTree) {
   const extended = task.dueAt == null && immediateKinds.has(task.kind);
   const start = clock.now();
   const hard = start + (extended ? budgetMs : conservativeMs);
   let idle = extended ? start + idleMs : hard;
-  let lease = 0, timer, reports = 0;
+  let lease = 0, timer, reports = 0, staged, review, stagedAt;
+  const repo = extended && task.kind === 'repo';
   const notes = new Set(task.checkpoint ? [reportKey(task.checkpoint)] : []);
   const repoSteps = new Set();
   const clear = () => { if (timer !== undefined) clock.clearTimeout(timer); timer = undefined; };
   function expireIfDue(at = clock.now()) {
     if (signal.aborted) return;
     if (at >= hard) {
-      expire(extended ? 'Task exhausted its 30-minute attempt budget. Inspect the checkpoint and resume with a narrower assignment.' :
-        'Task exceeded its 5-minute scheduled run budget. Inspect the checkpoint before retrying.');
+      if (repo && lease > at) return; // Let an already-running bounded check finish.
+      const candidate = repo && review && lease === 0 && stagedAt !== undefined && at - stagedAt < idleMs ? {tree:staged, ...review} : undefined;
+      const message = repo ? 'Repo task reached its 30-minute review without new saved progress to resume. Inspect the checkpoint and branch.' :
+        extended ? 'Task exhausted its 30-minute attempt budget. Inspect the checkpoint and resume with a narrower assignment.' :
+          'Task exceeded its 5-minute scheduled run budget. Inspect the checkpoint before retrying.';
+      expire(message, candidate);
     } else if (at >= Math.max(idle, lease)) {
       expire('Task stalled without new progress. Inspect the checkpoint or resume from it.');
     }
@@ -40,7 +45,8 @@ export function taskWatchdog(task, signal, clock, expire) {
     clear();
     const at = clock.now();
     expireIfDue(at);
-    if (!signal.aborted) timer = clock.setTimeout(arm, Math.min(hard, Math.max(idle, lease)) - at);
+    const due = repo && at >= hard && lease > at ? lease : Math.min(hard, Math.max(idle, lease));
+    if (!signal.aborted) timer = clock.setTimeout(arm, due - at);
   }
   function assertActive() {
     expireIfDue();
@@ -61,7 +67,34 @@ export function taskWatchdog(task, signal, clock, expire) {
       const key = reportKey(note);
       if (!notes.has(key)) { notes.add(key); reports++; advance(); }
     },
-    repo: extended && task.kind === 'repo' ? {
+    repo: repo ? {
+      trackTree(base, verify) {
+        assertActive();
+        if (expectedTree && base !== expectedTree) throw Error('Repo work changed after automatic continuation review');
+        review = {base, verify};
+        repoSteps.add(`tree:${base}`);
+      },
+      stagedTree(tree) {
+        assertActive();
+        staged = tree;
+        if (!repoSteps.has(`tree:${tree}`)) {
+          repoSteps.add(`tree:${tree}`);
+          stagedAt = clock.now();
+          advance();
+        } else {
+          // Returning to an old tree does not borrow credit from newer edits.
+          stagedAt = undefined;
+        }
+      },
+      checkedTree(tree) {
+        assertActive();
+        if (repoSteps.has(`check:${tree}`)) return;
+        repoSteps.add(`check:${tree}`);
+        // A new check on the current, novel staged tree can confirm progress
+        // even if the edit predated the idle window. A rerun cannot refresh it.
+        if (staged === tree && stagedAt !== undefined) stagedAt = clock.now();
+        advance();
+      },
       progress(key) {
         assertActive();
         if (!repoSteps.has(key)) { repoSteps.add(key); advance(); }

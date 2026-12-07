@@ -40,7 +40,7 @@ export function subagentRunner({ config, getSearch, record, projectRoot, preview
         return result('Recorded');
       } }, record, {capability:'worker-report'})];
     const runId = `worker:${task.id}:${randomUUID()}`;
-    return withWebTrace(runId, () => withWorkerTurn(runId, signal, async () => {
+    try { return await withWebTrace(runId, () => withWorkerTurn(runId, signal, async () => {
       const session = await openRunSession({...config, tools});
       const off = subscribeSessionTrace(session, record);
       const abort = () => { void session.abort().catch(() => {}); };
@@ -61,7 +61,8 @@ export function subagentRunner({ config, getSearch, record, projectRoot, preview
         }
         return outcome;
       } finally { signal.removeEventListener('abort',abort); off(); session.dispose(); }
-    },undefined,!!project,!!coding));
+    },undefined,!!project,!!coding)); }
+    finally { await coding?.drain(); }
   };
 }
 
@@ -126,31 +127,56 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
       while (active.size < 3) {
         const task = store.claim(at); if (!task) break;
         activity.started(task.id);
-        const controller = new AbortController(), {signal} = controller;
-        const watchdog = taskWatchdog(task, signal, clock, message => {
-          controller.abort();
-          // Report the failure even while an aborted runner is still unwinding.
-          // Its slot stays reserved until cleanup, just as with owner cancellation.
+        const controller = new AbortController();
+        const fail = message => {
           try { if (store.finish(task.id,'failed',message)) activity.changed(); }
           catch { console.error('Task state update failed.'); }
-        });
+        };
         const job = Promise.resolve().then(async () => {
-          try {
-            watchdog.assertActive();
-            const r = await run(task,signal, note=>{
+          // This budget is per owner-started task, not per model session. Keep
+          // the slot and task ID during review; never run two sessions on its index.
+          const reviewed = new Set();
+          let continuations = 0, current = task, expectedTree;
+          while (!controller.signal.aborted) {
+            let candidate;
+            const attempt = new AbortController();
+            const signal = AbortSignal.any([controller.signal, attempt.signal]);
+            const watchdog = taskWatchdog(current, signal, clock, (message, saved) => {
+              if (saved) reviewed.add(saved.base);
+              if (saved && !reviewed.has(saved.tree) && continuations < 2) candidate = saved;
+              else if (saved && continuations >= 2) fail('Repo task reached its automatic continuation limit. Saved changes are available; inspect the branch before resuming.');
+              else fail(message);
+              attempt.abort();
+            },expectedTree);
+            try {
               watchdog.assertActive();
-              const saved=note.slice(0,4000);
-              if (store.checkpoint(task.id,saved)) { watchdog.checkpoint(saved); activity.changed(); }
-            },watchdog.repo);
-            watchdog.assertActive();
-            if(task.kind==='proactive_review' && r.state==='quiet') {store.finishQuietReview(task.id,now());return;}
-            if (!['done','blocked'].includes(r.state) || !r.text?.trim()) throw Error('Incomplete result');
-            store.finish(task.id,r.state,r.text.slice(0,16000),r.artifact);
-          } catch {
-            watchdog.expireIfDue();
-            if (!signal.aborted) store.finish(task.id,'failed','Task did not complete. Inspect the checkpoint or resume.');
+              const r = await run(current,signal,note=>{
+                watchdog.assertActive();
+                const saved=note.slice(0,4000);
+                if (store.checkpoint(task.id,saved)) { watchdog.checkpoint(saved); activity.changed(); }
+              },watchdog.repo);
+              watchdog.assertActive();
+              if (task.kind==='proactive_review' && r.state==='quiet') {store.finishQuietReview(task.id,now());return;}
+              if (!['done','blocked'].includes(r.state) || !r.text?.trim()) throw Error('Incomplete result');
+              store.finish(task.id,r.state,r.text.slice(0,16000),r.artifact);
+              return;
+            } catch {
+              watchdog.expireIfDue();
+              if (!signal.aborted) fail('Task did not complete. Inspect the checkpoint or resume.');
+            } finally { watchdog.dispose(); }
+            if (!candidate || controller.signal.aborted) return;
+            const verified = await candidate.verify(candidate.tree, controller.signal).catch(()=>false);
+            if (controller.signal.aborted) return;
+            if (!verified) { fail('Could not verify the saved repo work at review. Inspect the branch before resuming.'); return; }
+            current = store.get(task.id);
+            if (current?.state !== 'running') return;
+            reviewed.add(candidate.tree);
+            expectedTree = candidate.tree;
+            continuations++;
+            // Clear the previous attempt's activity display before the next starts.
+            activity.started(task.id);
           }
-        }).catch(()=>console.error('Task state update failed.')).finally(()=>{watchdog.dispose();active.delete(task.id);activity.stopped(task.id);});
+        }).catch(()=>console.error('Task state update failed.')).finally(()=>{active.delete(task.id);activity.stopped(task.id);});
         active.set(task.id,{controller,job});
       }
     } catch { console.error('Task dispatcher unavailable.'); }

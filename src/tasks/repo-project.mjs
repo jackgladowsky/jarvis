@@ -32,6 +32,17 @@ export async function repoProject({repo,root,id,signal,record,watchdog,check=che
   const cmd=args=>git(dir,args,signal);
   if(await realpath(dir)!==dir || await cmd(['rev-parse','--show-toplevel'])!==dir || await cmd(['symbolic-ref','--short','HEAD'])!==branch || await cmd(['rev-parse','--path-format=absolute','--git-common-dir'])!==await git(repo,['rev-parse','--path-format=absolute','--git-common-dir'],signal)) throw Error('Unexpected task worktree');
   const parent=await cmd(['rev-parse','HEAD']);
+  if (watchdog) {
+    watchdog.trackTree(await cmd(['write-tree']), async (expected, reviewSignal) => {
+      const inspect = args=>git(dir,args,reviewSignal);
+      if (await realpath(dir)!==dir || await inspect(['symbolic-ref','--short','HEAD'])!==branch ||
+          await inspect(['rev-parse','HEAD'])!==parent ||
+          await inspect(['rev-parse','--path-format=absolute','--git-common-dir'])!==await git(repo,['rev-parse','--path-format=absolute','--git-common-dir'],reviewSignal)) return false;
+      // An interrupted or external edit must not be replayed over a dirty worktree.
+      await inspect(['diff','--no-ext-diff','--quiet']);
+      return await inspect(['write-tree'])===expected;
+    });
+  }
   let checked,lockWasGenerated=false,queue=Promise.resolve(),writes=0;
   const index=async()=>{
     const entries=(await cmd(['ls-files','--stage','-z'])).split('\0').filter(Boolean);
@@ -60,7 +71,7 @@ export async function repoProject({repo,root,id,signal,record,watchdog,check=che
           const lockHash=await cmd(['rev-parse',`${tree}:pnpm-lock.yaml`]);
           let png;
           try { ({png}=await check({snapshot,lockHash,test:a.test,ui,signal,volume})); }
-          finally { if (!signal.aborted) watchdog?.progress(`check:${tree}`); }
+          finally { if (!signal.aborted) watchdog?.checkedTree(tree); }
           signal.throwIfAborted();
           checked={tree,ui,png,test:a.test,changes};return `Passed ${a.test}, full pnpm test${ui?', UI build and synthetic browser smoke':''}.`;
         } finally {await rm(snapshot,{recursive:true,force:true});}
@@ -81,11 +92,11 @@ export async function repoProject({repo,root,id,signal,record,watchdog,check=che
     checked=undefined; const tmp=join(folder,`.jarvis-${randomUUID()}`);
     try {await writeFile(tmp,a.content,{flag:'wx',mode:file?(file.mode&0o777):0o600});signal.throwIfAborted();await rename(tmp,path);}finally{await rm(tmp,{force:true});}
     await cmd(['add','--',a.path]);
-    if (watchdog && !same) watchdog.progress(`write:${a.path}:${createHash('sha256').update(Buffer.from(a.content)).digest('hex')}`);
+    if (watchdog && !same) watchdog.stagedTree(await cmd(['write-tree']));
     return `Staged ${a.path} on the task worktree.`;
   }
   const tool=guardTool({name:'jarvis_repo',label:'Edit and test JARVIS candidate',description:'List/read repo source or write a regular repository text file, creating parent directories as needed. To change public dependencies edit package.json; check resolves them without scripts and stages the generated lockfile. Run check with a focused test/*.test.mjs. Full suite always runs; ui:true also builds and browser-tests, automatically required for src/web/ui. No shell, merge or deploy.',parameters:{type:'object',additionalProperties:false,required:['action'],properties:{action:{type:'string',enum:['list','read','write','check']},path:{type:'string'},content:{type:'string'},test:{type:'string'},ui:{type:'boolean'}}},execute(_id,a){const step=queue.then(()=>operation(a));queue=step.catch(()=>{});return step.then(text=>({content:[{type:'text',text}],details:{}}));}},record,{capability:'repo-project'});
-  return {tool, async finish(){await queue;signal.throwIfAborted();if(!checked || await cmd(['write-tree'])!==checked.tree || await cmd(['symbolic-ref','--short','HEAD'])!==branch)throw Error('Run check after the last edit before returning a branch');
+  return {tool, drain:()=>queue, async finish(){await queue;signal.throwIfAborted();if(!checked || await cmd(['write-tree'])!==checked.tree || await cmd(['symbolic-ref','--short','HEAD'])!==branch)throw Error('Run check after the last edit before returning a branch');
     const sha=await cmd(['commit-tree',checked.tree,'-p',parent,'-m',`Task ${id}: tested JARVIS candidate`]);await cmd(['update-ref',`refs/heads/${branch}`,sha,parent]);
     return {branch,sha,...checked};}};
 }
