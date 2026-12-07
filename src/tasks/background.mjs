@@ -10,6 +10,7 @@ import { taskActivity } from './activity.mjs';
 import { repoProject } from './repo-project.mjs';
 import { previewProject } from './preview.mjs';
 import { withWorkerTurn } from './worker-scope.mjs';
+import { taskWatchdog, watchdogClock } from './watchdog.mjs';
 
 const schema = (properties, required) => ({type:'object', additionalProperties:false, properties, required});
 const choices = (...values) => ({type:'string', enum:values});
@@ -20,8 +21,8 @@ const bounded = (s,n) => typeof s === 'string' && s.trim() && s.length <= n;
 // Only the coordinator constructs a fresh worker session; no model-provided tools,
 // session tree, cwd, private notebook or owner identity crosses the boundary.
 export function subagentRunner({ config, getSearch, record, projectRoot, previewOrigin, repo }) {
-  return async (task, signal, checkpoint) => {
-    const coding=task.kind==='repo' ? await repoProject({repo,root:projectRoot+'-repo',id:task.id,record,signal}) : undefined;
+  return async (task, signal, checkpoint, repoWatchdog) => {
+    const coding=task.kind==='repo' ? await repoProject({repo,root:projectRoot+'-repo',id:task.id,record,signal,watchdog:repoWatchdog}) : undefined;
     const search = coding ? undefined : getSearch();
     if (!search && task.kind === 'research') return {state:'blocked', text:'Public search is not available. Resume after the connector is available.'};
     const project=task.kind==='preview' ? await previewProject(projectRoot,task.id,signal,record,task.assignment) : undefined;
@@ -64,7 +65,7 @@ export function subagentRunner({ config, getSearch, record, projectRoot, preview
   };
 }
 
-export function createBackgroundTasks({owner, record, run, deliver, intervalMs=500, now=Date.now}) {
+export function createBackgroundTasks({owner, record, run, deliver, intervalMs=500, now=Date.now, clock=watchdogClock}) {
   let store, timer, closing=false, flushing=false;
   const active = new Map();
   const activity = taskActivity(() => store?.activityRows() ?? [], now);
@@ -125,19 +126,31 @@ export function createBackgroundTasks({owner, record, run, deliver, intervalMs=5
       while (active.size < 3) {
         const task = store.claim(at); if (!task) break;
         activity.started(task.id);
-        const controller = new AbortController(); const timeout=AbortSignal.timeout(300_000);
-        const signal = AbortSignal.any([controller.signal,timeout]);
+        const controller = new AbortController(), {signal} = controller;
+        const watchdog = taskWatchdog(task, signal, clock, message => {
+          controller.abort();
+          // Report the failure even while an aborted runner is still unwinding.
+          // Its slot stays reserved until cleanup, just as with owner cancellation.
+          try { if (store.finish(task.id,'failed',message)) activity.changed(); }
+          catch { console.error('Task state update failed.'); }
+        });
         const job = Promise.resolve().then(async () => {
           try {
-            const r = await run(task,signal, note=>{signal.throwIfAborted();if (store.checkpoint(task.id,note.slice(0,4000))) activity.changed();});
-            signal.throwIfAborted();
+            watchdog.assertActive();
+            const r = await run(task,signal, note=>{
+              watchdog.assertActive();
+              const saved=note.slice(0,4000);
+              if (store.checkpoint(task.id,saved)) { watchdog.checkpoint(saved); activity.changed(); }
+            },watchdog.repo);
+            watchdog.assertActive();
             if(task.kind==='proactive_review' && r.state==='quiet') {store.finishQuietReview(task.id,now());return;}
             if (!['done','blocked'].includes(r.state) || !r.text?.trim()) throw Error('Incomplete result');
             store.finish(task.id,r.state,r.text.slice(0,16000),r.artifact);
           } catch {
-            if (!controller.signal.aborted) store.finish(task.id,'failed',timeout.aborted ? 'Task timed out. Resume to continue from its checkpoint.' : 'Task did not complete. Inspect the checkpoint or resume.');
+            watchdog.expireIfDue();
+            if (!signal.aborted) store.finish(task.id,'failed','Task did not complete. Inspect the checkpoint or resume.');
           }
-        }).catch(()=>console.error('Task state update failed.')).finally(()=>{active.delete(task.id);activity.stopped(task.id);});
+        }).catch(()=>console.error('Task state update failed.')).finally(()=>{watchdog.dispose();active.delete(task.id);activity.stopped(task.id);});
         active.set(task.id,{controller,job});
       }
     } catch { console.error('Task dispatcher unavailable.'); }
